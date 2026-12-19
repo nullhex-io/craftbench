@@ -144,7 +144,7 @@ pub fn install(new_exe: &std::path::Path, before_start: &mut dyn FnMut()) -> Str
     }
     discard(new_exe);
     before_start();
-    match std::process::Command::new(exe).spawn() {
+    match std::process::Command::new(exe).arg("--after-update").spawn() {
         Ok(_) => std::process::exit(0),
         Err(e) => format!("installed, but could not start it ({e}): restart Craftbench"),
     }

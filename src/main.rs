@@ -426,7 +426,7 @@ impl App {
                     });
                     // Update failed: take the mutex back if it was released.
                     #[cfg(windows)]
-                    win::claim_single_instance();
+                    win::claim_single_instance(false);
                     if let Some(r) = self.retry_hotkey.as_mut().filter(|_| !self.hotkey.starts_with("F6 ready")) {
                         self.hotkey = r(true);
                     }
@@ -1111,11 +1111,11 @@ mod win {
     use std::time::{Duration, Instant};
     use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
     use std::sync::atomic::{AtomicIsize, Ordering};
-    use windows::core::{w, BOOL};
-    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM};
-    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::core::{w, BOOL, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM};
+    use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetWindowTextW, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        EnumWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
@@ -1127,22 +1127,28 @@ mod win {
     /// The single-instance mutex, held for the whole process (0 = not held).
     static MUTEX: AtomicIsize = AtomicIsize::new(0);
 
-    /// Take the single-instance mutex; false if another copy holds it. A copy started by the
-    /// updater waits up to 3 s for the old one to release it. Fails open if Windows refuses.
-    pub fn claim_single_instance() -> bool {
+    /// Take the single-instance mutex; false if another copy holds it. With `wait` (a copy the
+    /// updater just started) it retries for up to 3 s while the old copy exits; otherwise it checks
+    /// once. Access denied means an elevated copy holds it. Other errors fail open.
+    pub fn claim_single_instance(wait: bool) -> bool {
         if MUTEX.load(Ordering::SeqCst) != 0 {
             return true;
         }
-        for attempt in 0..30 {
+        for attempt in 0..if wait { 30 } else { 1 } {
             if attempt > 0 {
                 std::thread::sleep(Duration::from_millis(100));
             }
-            let Ok(h) = (unsafe { CreateMutexW(None, false, w!("Local\\craftbench-single-instance")) }) else { return true };
-            if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
-                MUTEX.store(h.0 as isize, Ordering::SeqCst);
-                return true;
+            match unsafe { CreateMutexW(None, false, w!("Local\\craftbench-single-instance")) } {
+                Ok(h) if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS => {
+                    let _ = unsafe { CloseHandle(h) };
+                }
+                Ok(h) => {
+                    MUTEX.store(h.0 as isize, Ordering::SeqCst);
+                    return true;
+                }
+                Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => {}
+                Err(_) => return true,
             }
-            let _ = unsafe { CloseHandle(h) };
         }
         false
     }
@@ -1155,14 +1161,34 @@ mod win {
         }
     }
 
-    unsafe extern "system" fn find_craftbench(hwnd: HWND, found: LPARAM) -> BOOL {
+    /// The window's process runs an exe with the same file name as ours (case-insensitive).
+    fn same_exe_name(hwnd: HWND, own: &str) -> bool {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return false };
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
+        let _ = unsafe { CloseHandle(process) };
+        let path = String::from_utf16_lossy(&buf[..if ok { len as usize } else { 0 }]);
+        path.rsplit(['\\', '/']).next().is_some_and(|name| name.eq_ignore_ascii_case(own))
+    }
+
+    /// EnumWindows state: our exe's file name in, the found window out.
+    struct Search {
+        own: String,
+        found: isize,
+    }
+
+    unsafe extern "system" fn find_craftbench(hwnd: HWND, search: LPARAM) -> BOOL {
+        let search = unsafe { &mut *(search.0 as *mut Search) };
         let mut buf = [0u16; 64];
         let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
         let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
         // "Craftbench 1.5.3": the name, a space, then a version digit.
         let ours = title.strip_prefix("Craftbench ").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
-        if ours && unsafe { IsWindowVisible(hwnd) }.as_bool() {
-            unsafe { *(found.0 as *mut isize) = hwnd.0 as isize };
+        if ours && unsafe { IsWindowVisible(hwnd) }.as_bool() && same_exe_name(hwnd, &search.own) {
+            search.found = hwnd.0 as isize;
             return false.into();
         }
         true.into()
@@ -1170,10 +1196,11 @@ mod win {
 
     /// Restore (if minimised) and raise the other copy's window.
     pub fn focus_other_copy() {
-        let mut found: isize = 0;
-        let _ = unsafe { EnumWindows(Some(find_craftbench), LPARAM(&mut found as *mut isize as isize)) };
-        if found != 0 {
-            let hwnd = HWND(found as *mut _);
+        let Some(own) = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())) else { return };
+        let mut search = Search { own, found: 0 };
+        let _ = unsafe { EnumWindows(Some(find_craftbench), LPARAM(&mut search as *mut Search as isize)) };
+        if search.found != 0 {
+            let hwnd = HWND(search.found as *mut _);
             unsafe {
                 if IsIconic(hwnd).as_bool() {
                     let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -1302,7 +1329,9 @@ fn main() -> eframe::Result {
     // One copy only: a second launch raises the first copy's window and exits.
     #[cfg(windows)]
     {
-        if !win::claim_single_instance() {
+        // `--after-update`: the old copy is still exiting, so wait for the mutex.
+        let after_update = std::env::args().any(|a| a == "--after-update");
+        if !win::claim_single_instance(after_update) {
             win::focus_other_copy();
             return Ok(());
         }
