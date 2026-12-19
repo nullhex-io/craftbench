@@ -7,7 +7,13 @@
   data/exchange_ids.json  currency name -> exchange id   (trade API data/static, optional)
   data/unique_bases.json  unique name -> its base types  (trade API data/items, optional)
 
-Usage: python3 tools/import_poe2db.py <cache_dir> <trade2_stats.json> <trade2_items.json> <out_dir> [trade2_static.json]
+Usage: python3 tools/import_poe2db.py [--weights WEIGHTS.json] <cache_dir> <trade2_stats.json> <trade2_items.json> <out_dir> [trade2_static.json]
+
+--weights names the private spreadsheet of recombinator research (not in this
+repository, used with permission). With it, equipment tier rows that poe2db leaves
+unweighted take the research weight of the same affix tier name on the same base class
+and side; jewels, charms and tablets are never filled. Without it, the output is built
+from poe2db alone.
 
 poe2db pages are downloaded once into <cache_dir> (at least 1 s apart, as
 craftbench/<version> from Cargo.toml) and read from there afterwards; delete a
@@ -15,7 +21,7 @@ page to fetch it again.
 
 Each class page carries a `ModsView({...})` JSON blob. Its `DropChance` is the
 spawn weight when it is a string such as "1000"; the integer 1 only means "can
-roll". Weights of 1 or unknown become -1. Classes with no real weights borrow
+roll". Weights of 1 or unknown become -1. Classes with weights still missing borrow
 the same mod's weight at the same tier level from a sibling class (weapons from
 other weapons, STR shields from Bucklers); such bases are flagged "borrowed". Base items come from each page's item list, kept
 only when the trade API knows the base type.
@@ -27,6 +33,8 @@ import re
 import sys
 import time
 import tomllib
+import xml.etree.ElementTree as ET
+import zipfile
 import urllib.request
 from datetime import date
 
@@ -169,12 +177,67 @@ def weight(row):
     return -1
 
 
-def main(cache, stats, trade_items, out_dir, static=None):
+def sheets(path):
+    """The tabs of an .xlsx as {name: [{column letter: text}]}, read with the standard library."""
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+    q = "{%s}" % ns["m"]
+    with zipfile.ZipFile(path) as z:
+        strings = ["".join(t.text or "" for t in si.iter(q + "t")) for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns)]
+        rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        out = {}
+        for sh in ET.fromstring(z.read("xl/workbook.xml")).iter(q + "sheet"):
+            rows = []
+            for r in ET.fromstring(z.read("xl/" + rels[sh.get("{%s}id" % ns["r"])])).iter(q + "row"):
+                row = {}
+                for c in r.findall("m:c", ns):
+                    v = c.find("m:v", ns)
+                    if v is not None:
+                        row[re.match("[A-Z]+", c.get("r")).group(0)] = strings[int(v.text)] if c.get("t") == "s" else v.text
+                rows.append(row)
+            out[sh.get("name")] = rows
+    return out
+
+
+def fill_weights(path, bases, named):
+    """Fill unknown (-1) equipment rows from the research spreadsheet. `named` holds
+    (slug, side, tier name, row) for every poe2db tier row. Returns (filled, differing,
+    unmatched sheet rows)."""
+    tabs = sheets(path)
+    slug_of = {v[0].upper(): k for k, v in PAGES.items()}
+    slug_of["BUCKLER"] = "Bucklers"
+    # (slug, side, tier name) -> [(level, weight)]; the per-element wand and staff rows have no class here
+    by_name = {}
+    for w, lv, nm in zip(*(tabs[t][1:] for t in ("WEIGHTS", "ILVLS", "NAMES"))):
+        slug = slug_of.get(w["A"])
+        if slug and bases[slug]["group"] not in ("Jewels", "Charms", "Tablets"):
+            for col in "DEFGHIJKLMNOP":
+                if col in w:
+                    by_name.setdefault((slug, w["B"][0].lower(), nm[col]), []).append((int(float(lv[col])), float(w[col])))
+    used, filled, differ = set(), 0, 0
+    for slug, side, name, row in named:
+        cand = by_name.get((slug, side, name), [])
+        # the same level, else the only tier of that name (tiers moved level in 1.0)
+        pick = [c for c in cand if c[0] == row[0]] or (cand if len(cand) == 1 else [])
+        if not pick:
+            continue
+        used.add((slug, side, name, pick[0][0]))
+        w = int(pick[0][1])
+        if row[1] == -1:
+            row[1] = w
+            filled += 1
+        elif row[1] != w:
+            differ += 1
+    unmatched = sum(1 for (slug, side, name), c in by_name.items() for lv, _ in c if (slug, side, name, lv) not in used)
+    return filled, differ, unmatched
+
+
+def main(cache, stats, trade_items, out_dir, static=None, weights=None):
     os.makedirs(cache, exist_ok=True)
     it = json.load(open(trade_items, encoding="utf-8"))
     trade_bases = {e["type"] for g in it["result"] for e in g["entries"] if "name" not in e}
 
     bases, items, mods, tiers, index = {}, {}, [], {}, {}
+    named = []  # (slug, side, tier name, row) for the --weights fill
     essence_rows = []  # (essence name, base id, row)
     dropped = set()
 
@@ -202,7 +265,10 @@ def main(cache, stats, trade_items, out_dir, static=None):
                     continue
                 t, ranges = template(r["str"])
                 mi = mod_index(a, k, t, list(r.get("ModFamilyList") or []))
-                tiers[str(mi)].setdefault(slug, []).append([int(r["Level"]), weight(r) if k == "n" else -1, ranges])
+                row = [int(r["Level"]), weight(r) if k == "n" else -1, ranges]
+                tiers[str(mi)].setdefault(slug, []).append(row)
+                if k == "n":
+                    named.append((slug, a, r["Name"], row))
         for kind in ("essence", "perfect_essence"):
             for r in mv.get(kind) or []:
                 if AFFIX.get(str(r.get("ModGenerationTypeID"))):
@@ -228,7 +294,11 @@ def main(cache, stats, trade_items, out_dir, static=None):
         for ladder in bt.values():
             ladder.sort(key=lambda row: row[0])
 
-    # Borrow weights for classes without real ones.
+    if weights:
+        filled, differ, unmatched = fill_weights(weights, bases, named)
+        print(f"Filled {filled} unknown weights; {differ} rows where both sources have a weight and differ (poe2db's kept); {unmatched} spreadsheet tiers match no poe2db row")
+
+    # Borrow weights where gaps remain.
     for slug, (sibs, label) in BORROW.items():
         n = 0
         for bt in tiers.values():
@@ -245,7 +315,8 @@ def main(cache, stats, trade_items, out_dir, static=None):
             bases[slug].update(borrowed=True, borrowed_from=label)
 
     out = {
-        "source": f"poe2db.tw (CC BY-NC-SA 3.0), weights are community estimates from the Prohibited Library recombinator research; fetched {date.today().isoformat()}",
+        "source": (f"poe2db.tw (CC BY-NC-SA 3.0). Spawn weights: Prohibited Library (recombinator research), used with permission; fetched {date.today().isoformat()}" if weights else
+                   f"poe2db.tw (CC BY-NC-SA 3.0), weights are community estimates from the Prohibited Library recombinator research; fetched {date.today().isoformat()}"),
         "bases": bases,
         "items": items,
         "mods": mods,
@@ -294,6 +365,12 @@ def main(cache, stats, trade_items, out_dir, static=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (5, 6):
+    args = sys.argv[1:]
+    weights = None
+    if "--weights" in args:
+        i = args.index("--weights")
+        weights = args[i + 1] if i + 1 < len(args) else sys.exit(__doc__)
+        del args[i:i + 2]
+    if len(args) not in (4, 5):
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    main(*args, *([None] * (5 - len(args))), weights)

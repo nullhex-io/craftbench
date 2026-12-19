@@ -1,6 +1,6 @@
 [package]
 name = "craftbench"
-version = "1.5.1"
+version = "1.5.2"
 edition = "2021"
 description = "Path of Exile 2 crafting companion: capture an item, see tiers, verdict and a crafting plan"
 publish = false

@@ -12,4 +12,4 @@ The code in this repository is MIT licensed. The files in `data/` come from thes
 
 Because `craftdata.json` is CC BY-NC-SA 3.0, you may share and adapt it for non-commercial purposes, with credit to poe2db, under the same licence.
 
-The spawn weights are community estimates from the Prohibited Library's recombinator research, not data from the game client.
+Spawn weights: Prohibited Library (recombinator research), used with permission. They are community estimates, not data from the game client.

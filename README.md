@@ -52,9 +52,10 @@ Requests identify as `craftbench/<version> (+https://github.com/nullhex-io/craft
 
 ## Data
 
-- **Mods, tiers and spawn weights:** [poe2db.tw](https://poe2db.tw) (CC BY-NC-SA 3.0). The weights are community estimates from the Prohibited Library's recombinator research, not game data. Treat odds as a good guide, not a guarantee.
-  - Some mods have no published weight. That includes jewels, charms, some caster-weapon and crit mods. Where too many of the possible mods are unweighted, Craftbench says "odds unknown" instead of guessing. Otherwise it marks the number "(some weights unknown)".
-  - Shields that use strength borrow buckler weights where they share mods, and say so.
+- **Mods and tiers:** [poe2db.tw](https://poe2db.tw) (CC BY-NC-SA 3.0).
+- **Spawn weights:** Prohibited Library (recombinator research), used with permission. They are community estimates, not game data, and were measured before 1.0 (the recombinator is not in 1.0), so some may have changed. Treat odds as a good guide, not a guarantee.
+  - Jewels, charms and tablets have no weights, and neither do desecrated mods or Grasping Mail. A few weapon mods are also missing. Where too many of the possible mods are unweighted, Craftbench says "odds unknown" instead of guessing. Otherwise it marks the number "(some weights unknown)".
+  - Claws, daggers, flails, and one and two hand axes and swords borrow the weights of other weapons for the few mods that have none, and say so.
 - **Item bases and stat ids:** the official trade API's data endpoints.
 - **Unique tiers:** [NeverSink's loot filter](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2).
 - **Chance targets:** [Maxroll](https://maxroll.gg/poe2/meta/best-unique-items-to-chance) and [poe2tools](https://poe2tools.net/en/orb-of-chance/) lists, checked for the 1.0 patch.
@@ -75,7 +76,7 @@ To cross-compile on Linux, install mingw-w64 and the `x86_64-pc-windows-gnu` tar
 
 - Item text test fixtures come from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) (MIT).
 - [JetBrains Mono](https://www.jetbrains.com/lp/mono/) font (SIL OFL 1.1).
-- poe2db, poe.ninja, NeverSink, Maxroll, poe2tools, Craft of Exile and the Prohibited Library for the data and research this builds on.
+- poe2db, poe.ninja, NeverSink, Maxroll, poe2tools and the Prohibited Library for the data and research this builds on.
 
 ## Licence
 

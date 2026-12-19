@@ -487,29 +487,29 @@ fn ninja_decides_unique_verdicts() {
 }
 
 #[test]
-fn borrowed_shield_odds_name_bucklers() {
-    // STR/DEX shields have no real poe2db weights: every percentage must name Bucklers,
-    // including the 0% "Skip" step (ilvl 10: no good suffix can roll yet).
+fn borrowed_odds_name_their_source_and_unweighted_classes_say_unknown() {
+    // One Hand Axes borrow a few weights from maces, spears and bows: every percentage
+    // must name them, including the 0% "Skip" step (ilvl 10: no good suffix can roll yet).
     let e = Engine::load();
-    let shield = |base: &str, ilvl: u32, mods: &str| {
-        let t = format!("Item Class: Shields\nRarity: Rare\nX\n{base}\n--------\nItem Level: {ilvl}\n--------\n{mods}");
+    let item = |class: &str, base: &str, ilvl: u32, mods: &str| {
+        let t = format!("Item Class: {class}\nRarity: Rare\nX\n{base}\n--------\nItem Level: {ilvl}\n--------\n{mods}");
         advise(&e, &parse(&t).unwrap())
     };
-    let full = "{ Prefix Modifier \"Hale\" }\n+15(10-19) to maximum Life\n{ Prefix Modifier \"Reinforced\" }\n+12(8-15) to Armour\n{ Prefix Modifier \"Robust\" }\n12(10-14)% increased Armour\n";
+    let full = "{ Prefix Modifier \"Heavy\" }\n+80(75-79)% increased Physical Damage\n{ Prefix Modifier \"Glinting\" }\nAdds 20(18-22) to 30(28-34) Physical Damage\n{ Prefix Modifier \"Tempered\" }\nAdds 3(2-4) to 6(5-7) Physical Damage\n";
     let mut zero = false;
     for ilvl in [82, 10] {
-        let a = shield("Hardwood Targe", ilvl, full);
+        let a = item("One Hand Axes", "Dull Hatchet", ilvl, full);
         let pct: Vec<_> = a.steps.iter().flat_map(|s| [&s.odds, &s.detail]).filter(|x| x.contains("% good") || x.contains("Under 2%")).collect();
         assert!(!pct.is_empty(), "ilvl {ilvl}");
         for x in pct {
-            assert!(x.contains("(estimated from Bucklers)"), "{x}");
+            assert!(x.contains("(estimated from One Hand Maces, Spears and Bows)"), "{x}");
             zero |= x.starts_with("0% good");
         }
     }
     assert!(zero);
-    // Both sides open on a Tower Shield: over a quarter of the tiers are unweighted, so no %.
+    // Grasping Mail has no weights at all, so no %.
     let open = "{ Prefix Modifier \"Hale\" }\n+150(150-174) to maximum Life\n{ Suffix Modifier \"of the Kiln\" }\n+40(36-40)% to Fire Resistance\n";
-    let a = shield("Painted Tower Shield", 82, open);
+    let a = item("Body Armours", "Grasping Mail", 82, open);
     let ex = a.steps.iter().find(|s| s.title.contains("Exalted Orb")).unwrap();
     assert_eq!((ex.odds.as_str(), ex.p), ("odds unknown: too many unweighted mods", None));
 }
