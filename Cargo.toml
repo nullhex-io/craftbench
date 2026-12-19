@@ -1,6 +1,6 @@
 [package]
 name = "craftbench"
-version = "1.5.2"
+version = "1.5.3"
 edition = "2021"
 description = "Path of Exile 2 crafting companion: capture an item, see tiers, verdict and a crafting plan"
 publish = false
@@ -17,7 +17,7 @@ minisign-verify = "0.3.2"
 [target.'cfg(windows)'.dependencies]
 global-hotkey = "0.11"
 self-replace = "1.5.1"
-windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_DataExchange", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Time"] }
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_DataExchange", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Time", "Win32_System_Threading", "Win32_Security"] }
 
 [profile.release]
 opt-level = 3

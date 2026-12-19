@@ -420,7 +420,13 @@ impl App {
                         if let Some(r) = retry.as_mut() {
                             *hotkey = r(false);
                         }
+                        // The new exe starts next and must find the mutex free.
+                        #[cfg(windows)]
+                        win::release_single_instance();
                     });
+                    // Update failed: take the mutex back if it was released.
+                    #[cfg(windows)]
+                    win::claim_single_instance();
                     if let Some(r) = self.retry_hotkey.as_mut().filter(|_| !self.hotkey.starts_with("F6 ready")) {
                         self.hotkey = r(true);
                     }
@@ -1104,13 +1110,78 @@ fn append_capture_log(line: &str) {
 mod win {
     use std::time::{Duration, Instant};
     use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows::core::{w, BOOL};
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM};
+    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetForegroundWindow, GetWindowTextW, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
         VIRTUAL_KEY, VK_CONTROL, VK_F6, VK_MENU,
     };
 
     const VK_C: VIRTUAL_KEY = VIRTUAL_KEY(0x43);
+
+    /// The single-instance mutex, held for the whole process (0 = not held).
+    static MUTEX: AtomicIsize = AtomicIsize::new(0);
+
+    /// Take the single-instance mutex; false if another copy holds it. A copy started by the
+    /// updater waits up to 3 s for the old one to release it. Fails open if Windows refuses.
+    pub fn claim_single_instance() -> bool {
+        if MUTEX.load(Ordering::SeqCst) != 0 {
+            return true;
+        }
+        for attempt in 0..30 {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let Ok(h) = (unsafe { CreateMutexW(None, false, w!("Local\\craftbench-single-instance")) }) else { return true };
+            if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+                MUTEX.store(h.0 as isize, Ordering::SeqCst);
+                return true;
+            }
+            let _ = unsafe { CloseHandle(h) };
+        }
+        false
+    }
+
+    /// Let go of the mutex so the freshly started new exe can take it.
+    pub fn release_single_instance() {
+        let h = MUTEX.swap(0, Ordering::SeqCst);
+        if h != 0 {
+            let _ = unsafe { CloseHandle(HANDLE(h as *mut _)) };
+        }
+    }
+
+    unsafe extern "system" fn find_craftbench(hwnd: HWND, found: LPARAM) -> BOOL {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
+        let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        // "Craftbench 1.5.3": the name, a space, then a version digit.
+        let ours = title.strip_prefix("Craftbench ").is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+        if ours && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            unsafe { *(found.0 as *mut isize) = hwnd.0 as isize };
+            return false.into();
+        }
+        true.into()
+    }
+
+    /// Restore (if minimised) and raise the other copy's window.
+    pub fn focus_other_copy() {
+        let mut found: isize = 0;
+        let _ = unsafe { EnumWindows(Some(find_craftbench), LPARAM(&mut found as *mut isize as isize)) };
+        if found != 0 {
+            let hwnd = HWND(found as *mut _);
+            unsafe {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
+    }
 
     /// The key is down right now (physically or from injected input).
     fn is_down(vk: VIRTUAL_KEY) -> bool {
@@ -1228,6 +1299,15 @@ fn register_hotkey(tx: Sender<Result<String, String>>, ctx: Arc<OnceLock<egui::C
 }
 
 fn main() -> eframe::Result {
+    // One copy only: a second launch raises the first copy's window and exits.
+    #[cfg(windows)]
+    {
+        if !win::claim_single_instance() {
+            win::focus_other_copy();
+            return Ok(());
+        }
+        update::sweep_leftovers();
+    }
     let (tx, rx) = channel();
     let ctx_cell: Arc<OnceLock<egui::Context>> = Arc::new(OnceLock::new());
     // The closure owns the hotkey manager. Each call unregisters F6 and drops the old

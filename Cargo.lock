@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "craftbench"
-version = "1.5.2"
+version = "1.5.3"
 dependencies = [
  "arboard",
  "dirs",

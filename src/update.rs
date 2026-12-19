@@ -112,6 +112,23 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
+/// A file `self_replace` leaves beside the exe: the old exe renamed away, or the helper that deletes it.
+pub fn is_update_leftover(name: &str) -> bool {
+    name.starts_with(".craftbench.") && (name.ends_with(".__relocated__.exe") || name.ends_with(".__selfdelete__.exe"))
+}
+
+/// Best-effort delete of earlier updates' leftovers in the exe's folder. A file still in use stays until next time.
+#[cfg(windows)]
+pub fn sweep_leftovers() {
+    let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        if e.file_name().to_str().is_some_and(is_update_leftover) && e.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 /// Swap the running exe for the verified `new_exe`, call `before_start` (which frees
 /// F6 for the new instance), start the new exe, and exit. Returns only on failure.
 #[cfg(windows)]
@@ -137,4 +154,16 @@ pub fn install(new_exe: &std::path::Path, before_start: &mut dyn FnMut()) -> Str
 pub fn install(new_exe: &std::path::Path, _before_start: &mut dyn FnMut()) -> String {
     discard(new_exe);
     "self-update only runs on Windows".into()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn leftover_names_match_only_the_self_replace_pattern() {
+        assert!(super::is_update_leftover(".craftbench.ab12.__relocated__.exe"));
+        assert!(super::is_update_leftover(".craftbench.ab12.__selfdelete__.exe"));
+        assert!(!super::is_update_leftover("craftbench.exe"));
+        assert!(!super::is_update_leftover(".craftbench.ab12.exe"));
+        assert!(!super::is_update_leftover("craftbench.__relocated__.exe"));
+    }
 }
