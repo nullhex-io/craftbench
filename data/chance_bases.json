@@ -1,0 +1,21 @@
+{
+"_note": "Hand-written. Normal bases worth an Orb of Chance and the uniques they can become. No prices here: prices come from poe.ninja or the live Check price button; 'note' is the value shown when there is no price.",
+"source": "Maxroll 'Best Unique Items to Chance' (updated 11 Dec 2026 for 1.0); poe2tools.net/en/orb-of-chance (1.0.0, updated 13 Dec 2026, top 10)",
+"checked": "2026-12-19",
+"bases": {
+"Utility Belt": { "targets": [ { "unique": "Mageblood", "note": "jackpot" } ], "note": "Ingenuity is not chanceable (King in the Mists reward)." },
+"Heavy Belt": { "targets": [ { "unique": "Headhunter", "note": "jackpot" }, { "unique": "Waistgate", "note": "very low" } ], "note": "Zerphi's Genesis is not chanceable (boss drop)." },
+"Gold Ring": { "targets": [ { "unique": "Ventor's Gamble", "note": "depends on rolls" }, { "unique": "Andvarius", "note": "low to moderate" }, { "unique": "Perandus Seal", "note": "very low" } ] },
+"Ornate Belt": { "targets": [ { "unique": "Ryslatha's Coil", "note": "buffed in 1.0; price follows Bleed popularity" } ] },
+"Solar Amulet": { "targets": [ { "unique": "Fireflower", "note": "low to very high; corruption target" }, { "unique": "Beacon of Azis", "note": "low" } ] },
+"Gold Amulet": { "targets": [ { "unique": "Eye of Chayula", "note": "low" }, { "unique": "Serpent's Egg", "note": "buffed in 1.0" } ] },
+"Attuned Wand": { "targets": [ { "unique": "Lifesprig", "note": "moderate", "max_ilvl": 5 } ] },
+"Tribal Mask": { "targets": [ { "unique": "The Vertex", "note": "poe2tools top 10" } ] },
+"Silver Charm": { "targets": [ { "unique": "The Fall of the Axe", "note": "poe2tools top 10" } ] },
+"Irradiated Tablet": { "targets": [ { "unique": "The Grand Project", "note": "poe2tools top 10" }, { "unique": "Visions of Paradise", "note": "poe2tools top 10" } ], "note": "poe2tools calls this base Precursor Tablet; the trade site lists both uniques on Irradiated Tablet." },
+"Intricate Crest Shield": { "targets": [ { "unique": "Prism Guardian", "note": "poe2tools top 10" } ] },
+"Bloodstone Amulet": { "targets": [ { "unique": "Yoke of Suffering", "note": "poe2tools top 10" } ] },
+"Jade Amulet": { "targets": [ { "unique": "Defiance of Destiny", "note": "poe2tools top 10" } ] },
+"Gargantuan Mana Flask": { "targets": [ { "unique": "Lavianga's Spirits", "note": "poe2tools top 10" } ] }
+}
+}

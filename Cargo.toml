@@ -1,0 +1,27 @@
+[package]
+name = "craftbench"
+version = "1.5.1"
+edition = "2021"
+description = "Path of Exile 2 crafting companion: capture an item, see tiers, verdict and a crafting plan"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "x11", "wayland"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+arboard = { version = "3.7", default-features = false }
+dirs = "6"
+ureq = { version = "2.12", features = ["json"] }
+minisign-verify = "0.3.2"
+
+[target.'cfg(windows)'.dependencies]
+global-hotkey = "0.11"
+self-replace = "1.5.1"
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_DataExchange", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Time"] }
+
+[profile.release]
+opt-level = 3
+strip = true
+
+[build-dependencies]
+winresource = "0.1.34"

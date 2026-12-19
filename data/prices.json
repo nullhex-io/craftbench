@@ -1,0 +1,242 @@
+{
+  "_note": "Editable. Price per item in 'unit'. Put a copy next to craftbench.exe to override the built-in one. Entries with a checked date come from the official trade2 currency exchange (Conquerors of Wraeclast, online sellers, median of the 4 cheapest real listings, 1 div = 255 ex) on that date; thin markets: Greater Exalted Orb, Perfect Exalted Orb, Perfect Regal Orb, Perfect Orb of Transmutation, Omen of Sinistral Erasure, Omen of Sinistral Annulment, Fracturing Orb. Entries with checked: null are unverified placeholders and show as 'price not checked'.",
+  "unit": "div",
+  "prices": {
+    "Orb of Transmutation": {
+      "price": 0.0039,
+      "checked": "2026-12-19"
+    },
+    "Greater Orb of Transmutation": {
+      "price": 0.0235,
+      "checked": "2026-12-19"
+    },
+    "Perfect Orb of Transmutation": {
+      "price": 0.2745,
+      "checked": "2026-12-19"
+    },
+    "Orb of Augmentation": {
+      "price": 0.001,
+      "checked": null
+    },
+    "Greater Orb of Augmentation": {
+      "price": 0.0353,
+      "checked": "2026-12-19"
+    },
+    "Perfect Orb of Augmentation": {
+      "price": 0.0588,
+      "checked": "2026-12-19"
+    },
+    "Regal Orb": {
+      "price": 0.0039,
+      "checked": "2026-12-19"
+    },
+    "Greater Regal Orb": {
+      "price": 0.75,
+      "checked": "2026-12-19"
+    },
+    "Perfect Regal Orb": {
+      "price": 0.2549,
+      "checked": "2026-12-19"
+    },
+    "Exalted Orb": {
+      "price": 0.0039,
+      "checked": "2026-12-19"
+    },
+    "Greater Exalted Orb": {
+      "price": 0.0902,
+      "checked": "2026-12-19"
+    },
+    "Perfect Exalted Orb": {
+      "price": 2,
+      "checked": "2026-12-19"
+    },
+    "Chaos Orb": {
+      "price": 0.0706,
+      "checked": "2026-12-19"
+    },
+    "Greater Chaos Orb": {
+      "price": 1,
+      "checked": "2026-12-19"
+    },
+    "Perfect Chaos Orb": {
+      "price": 2,
+      "checked": "2026-12-19"
+    },
+    "Orb of Annulment": {
+      "price": 0.5,
+      "checked": "2026-12-19"
+    },
+    "Fracturing Orb": {
+      "price": 2,
+      "checked": "2026-12-19"
+    },
+    "Divine Orb": {
+      "price": 1.0,
+      "checked": "2026-12-19"
+    },
+    "Omen of Sinistral Exaltation": {
+      "price": 0.0098,
+      "checked": "2026-12-19"
+    },
+    "Omen of Dextral Exaltation": {
+      "price": 0.0196,
+      "checked": "2026-12-19"
+    },
+    "Omen of Greater Exaltation": {
+      "price": 0.03,
+      "checked": null
+    },
+    "Omen of Whittling": {
+      "price": 3,
+      "checked": "2026-12-19"
+    },
+    "Omen of Sinistral Erasure": {
+      "price": 0.0588,
+      "checked": "2026-12-19"
+    },
+    "Omen of Dextral Erasure": {
+      "price": 3.36,
+      "checked": null
+    },
+    "Omen of Sinistral Crystallisation": {
+      "price": 0.098,
+      "checked": "2026-12-19"
+    },
+    "Omen of Dextral Crystallisation": {
+      "price": 0.0784,
+      "checked": "2026-12-19"
+    },
+    "Omen of Sinistral Necromancy": {
+      "price": 1,
+      "checked": "2026-12-19"
+    },
+    "Omen of Dextral Necromancy": {
+      "price": 1,
+      "checked": "2026-12-19"
+    },
+    "Omen of Abyssal Echoes": {
+      "price": 2.69,
+      "checked": null
+    },
+    "Omen of Light": {
+      "price": 8.83,
+      "checked": null
+    },
+    "Preserved Rib": {
+      "price": 0.054,
+      "checked": null
+    },
+    "Preserved Collarbone": {
+      "price": 0.29,
+      "checked": null
+    },
+    "Preserved Jawbone": {
+      "price": 0.02,
+      "checked": null
+    },
+    "Preserved Cranium": {
+      "price": null,
+      "checked": null
+    },
+    "Essence of Hysteria": {
+      "price": 1,
+      "checked": "2026-12-19"
+    },
+    "Arcanist's Etcher": {
+      "price": 0.01,
+      "checked": null
+    },
+    "Blacksmith's Whetstone": {
+      "price": 0.007,
+      "checked": null
+    },
+    "Armourer's Scrap": {
+      "price": 0.007,
+      "checked": null
+    },
+    "Sanguar Resin": {
+      "price": null,
+      "checked": null
+    },
+    "Sanguar Thread": {
+      "price": null,
+      "checked": null
+    },
+    "Sanguar Oil": {
+      "price": null,
+      "checked": null
+    },
+    "Orb of Alchemy": {
+      "price": 0.0078,
+      "checked": "2026-12-19"
+    },
+    "Vaal Orb": {
+      "price": 0.0137,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of the Body": {
+      "price": 0.0039,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Haste": {
+      "price": 0.0118,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Insulation": {
+      "price": 0.0137,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Thawing": {
+      "price": 0.0118,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Grounding": {
+      "price": 0.0098,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Abrasion": {
+      "price": 0.0157,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Battle": {
+      "price": 0.0078,
+      "checked": "2026-12-19"
+    },
+    "Greater Essence of Seeking": {
+      "price": 0.0059,
+      "checked": "2026-12-19"
+    },
+    "Perfect Essence of the Body": {
+      "price": 0.0118,
+      "checked": "2026-12-19"
+    },
+    "Perfect Essence of Haste": {
+      "price": 0.0588,
+      "checked": "2026-12-19"
+    },
+    "Perfect Essence of Battle": {
+      "price": 0.049,
+      "checked": "2026-12-19"
+    },
+    "Perfect Essence of Abrasion": {
+      "price": 0.0196,
+      "checked": "2026-12-19"
+    },
+    "Perfect Essence of Seeking": {
+      "price": 0.0294,
+      "checked": "2026-12-19"
+    },
+    "Essence of the Breach": {
+      "price": 0.0784,
+      "checked": "2026-12-19"
+    },
+    "Omen of Sinistral Annulment": {
+      "price": 5,
+      "checked": "2026-12-19"
+    },
+    "Omen of Dextral Annulment": {
+      "price": 5,
+      "checked": "2026-12-19"
+    }
+  }
+}

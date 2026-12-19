@@ -1,0 +1,171 @@
+{
+  "_note": "Editable. 'good' = desirable mod families (the game's mod family ids, as listed on poe2db) per slot and the worst tier that still counts (T1 = best). base_gate = item level a white/magic base needs to be worth keeping. The defaults are broad, not tied to one build: trim or extend them for yours.",
+  "slots": {
+    "boots": {
+      "classes": ["Boots"],
+      "bone": "Preserved Rib",
+      "base_gate": { "ilvl": 82, "why": "35% movement speed (T1 needs ilvl 82)" },
+      "good": [
+        { "groups": ["MovementVelocity"], "max_tier": 3, "label": "movement speed" },
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "gloves": {
+      "classes": ["Gloves"],
+      "bone": "Preserved Rib",
+      "base_gate": { "ilvl": 75, "why": "top flat damage tier (ilvl 75)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["PhysicalDamage"], "max_tier": 3, "label": "flat physical" },
+        { "groups": ["IncreasedAttackSpeed"], "max_tier": 2, "label": "attack speed" },
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 2, "label": "+skill levels" },
+        { "groups": ["CriticalStrikeChanceIncrease"], "max_tier": 2, "label": "crit chance" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "helmet": {
+      "classes": ["Helmets"],
+      "bone": "Preserved Rib",
+      "base_gate": { "ilvl": 65, "why": "160-179 life (ilvl 65)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["BaseLocalDefencesAndLife"], "max_tier": 2, "label": "defence + life hybrid" },
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 2, "label": "+skill levels" },
+        { "groups": ["CriticalStrikeChanceIncrease"], "max_tier": 2, "label": "crit chance" },
+        { "groups": ["ItemFoundRarityIncrease", "ItemFoundRarityIncreasePrefix"], "max_tier": 1, "label": "rarity" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "body": {
+      "classes": ["Body Armours"],
+      "bone": "Preserved Rib",
+      "base_gate": { "ilvl": 80, "why": "225-250 life (ilvl 80)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["BaseSpirit"], "max_tier": 3, "label": "spirit" },
+        { "groups": ["BaseLocalDefencesAndLife", "BaseLocalDefencesAndDefencePercent"], "max_tier": 2, "label": "defence hybrid" },
+        { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "ring": {
+      "classes": ["Rings"],
+      "bone": "Preserved Collarbone",
+      "base_gate": { "ilvl": 75, "why": "top flat physical and elemental damage tiers (ilvl 75)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["PhysicalDamage"], "max_tier": 3, "label": "flat physical" },
+        { "groups": ["FireDamage", "ColdDamage", "LightningDamage"], "max_tier": 2, "label": "flat elemental" },
+        { "groups": ["ItemFoundRarityIncrease", "ItemFoundRarityIncreasePrefix"], "max_tier": 1, "label": "rarity" },
+        { "groups": ["IncreasedCastSpeed"], "max_tier": 2, "label": "cast speed" },
+        { "groups": ["AllResistances"], "max_tier": 2, "label": "all resistances" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "amulet": {
+      "classes": ["Amulets"],
+      "bone": "Preserved Collarbone",
+      "base_gate": { "ilvl": 75, "why": "+3 to skill levels (ilvl 75)" },
+      "good": [
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 3, "label": "+skill levels" },
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["MaximumLifeIncreasePercent"], "max_tier": 2, "label": "% life" },
+        { "groups": ["BaseSpirit"], "max_tier": 3, "label": "spirit" },
+        { "groups": ["AllAttributes"], "max_tier": 3, "label": "all attributes" },
+        { "groups": ["CriticalStrikeChanceIncrease", "CriticalStrikeMultiplier"], "max_tier": 2, "label": "crit" },
+        { "groups": ["SpellDamage"], "max_tier": 2, "label": "spell damage" },
+        { "groups": ["AllResistances"], "max_tier": 2, "label": "all resistances" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
+      ]
+    },
+    "belt": {
+      "classes": ["Belts"],
+      "bone": "Preserved Collarbone",
+      "base_gate": { "ilvl": 81, "why": "top charm charge and attribute tiers (ilvl 81)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" },
+        { "groups": ["BeltCharmChargesGained", "BeltCharmChargesUsed"], "max_tier": 2, "label": "charm charges" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" }
+      ]
+    },
+    "martial_weapon": {
+      "classes": ["One Hand Swords", "Two Hand Swords", "One Hand Axes", "Two Hand Axes", "One Hand Maces", "Two Hand Maces", "Daggers", "Claws", "Flails", "Spears", "Quarterstaves", "Bows", "Crossbows", "Talismans", "Traps"],
+      "bone": "Preserved Jawbone",
+      "base_gate": { "ilvl": 82, "why": "170-179% physical damage (ilvl 82)" },
+      "good": [
+        { "groups": ["LocalPhysicalDamagePercent", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating"], "max_tier": 3, "label": "% physical" },
+        { "groups": ["PhysicalDamage"], "max_tier": 3, "label": "flat physical" },
+        { "groups": ["FireDamage", "ColdDamage", "LightningDamage"], "max_tier": 2, "label": "flat elemental" },
+        { "groups": ["IncreasedWeaponElementalDamagePercent"], "max_tier": 2, "label": "% elemental with attacks" },
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 3, "label": "+skill levels" },
+        { "groups": ["IncreasedAttackSpeed"], "max_tier": 3, "label": "attack speed" },
+        { "groups": ["CriticalStrikeChanceIncrease"], "max_tier": 3, "label": "crit chance" },
+        { "groups": ["CriticalStrikeMultiplier"], "max_tier": 2, "label": "crit damage" }
+      ]
+    },
+    "caster_weapon": {
+      "classes": ["Wands", "Staves", "Foci"],
+      "bone": "Preserved Jawbone",
+      "base_gate": { "ilvl": 80, "why": "top spell damage and cast speed tiers (ilvl 80)" },
+      "good": [
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 3, "label": "+skill levels" },
+        { "groups": ["WeaponCasterDamagePrefix", "SpellDamageAndMana", "SpellDamage"], "max_tier": 3, "label": "spell damage" },
+        { "groups": ["FireDamage", "ColdDamage", "LightningDamage"], "max_tier": 2, "label": "extra damage" },
+        { "groups": ["IncreasedCastSpeed"], "max_tier": 3, "label": "cast speed" },
+        { "groups": ["SpellCriticalStrikeChanceIncrease", "CriticalStrikeMultiplier"], "max_tier": 2, "label": "spell crit" },
+        { "groups": ["BaseLocalDefences", "BaseLocalDefencesAndMana"], "max_tier": 2, "label": "energy shield" }
+      ]
+    },
+    "sceptre": {
+      "classes": ["Sceptres"],
+      "bone": "Preserved Jawbone",
+      "base_gate": { "ilvl": 82, "why": "top spirit and ally damage tiers (ilvl 82)" },
+      "good": [
+        { "groups": ["LocalIncreasedSpiritPercent", "LocalIncreasedSpiritAndMana"], "max_tier": 3, "label": "spirit" },
+        { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 3, "label": "+minion levels" },
+        { "groups": ["AllDamage"], "max_tier": 3, "label": "ally damage" },
+        { "groups": ["MinionLife"], "max_tier": 2, "label": "minion life" },
+        { "groups": ["AllResistances"], "max_tier": 2, "label": "ally resistances" }
+      ]
+    },
+    "shield": {
+      "classes": ["Shields", "Bucklers", "Targes"],
+      "bone": "Preserved Rib",
+      "base_gate": { "ilvl": 81, "why": "max resistance and top resistance tiers (ilvl 81)" },
+      "good": [
+        { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["MaximumColdResist", "MaximumFireResist", "MaximumLightningResistance", "MaximumResistances", "MaximumChaosResistance"], "max_tier": 2, "label": "max resistance" },
+        { "groups": ["IncreasedShieldBlockPercentage"], "max_tier": 2, "label": "block" },
+        { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
+        { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" }
+      ]
+    },
+    "quiver": {
+      "classes": ["Quivers"],
+      "bone": "Preserved Jawbone",
+      "base_gate": { "ilvl": 81, "why": "top bow damage tiers (ilvl 81)" },
+      "good": [
+        { "groups": ["PhysicalDamage"], "max_tier": 3, "label": "flat physical" },
+        { "groups": ["DamageWithWeaponTypeSkill"], "max_tier": 2, "label": "bow damage" },
+        { "groups": ["IncreasedAttackSpeed"], "max_tier": 2, "label": "attack speed" },
+        { "groups": ["CriticalStrikeChanceIncrease", "CriticalStrikeMultiplier"], "max_tier": 2, "label": "crit" },
+        { "groups": ["AdditionalArrows"], "max_tier": 2, "label": "additional arrows" }
+      ]
+    }
+  }
+}

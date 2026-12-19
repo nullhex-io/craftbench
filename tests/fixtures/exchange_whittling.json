@@ -1,0 +1,175 @@
+{
+ "id": "canned",
+ "result": {
+  "r0": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 3
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 2
+      }
+     }
+    ]
+   }
+  },
+  "r1": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 3
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 2
+      }
+     }
+    ]
+   }
+  },
+  "r2": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 3
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 1
+      }
+     }
+    ]
+   }
+  },
+  "r3": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 4
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 1
+      }
+     }
+    ]
+   }
+  },
+  "r4": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 5
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 2
+      }
+     }
+    ]
+   }
+  },
+  "r5": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 5
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 4
+      }
+     }
+    ]
+   }
+  },
+  "r6": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 6
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 8
+      }
+     }
+    ]
+   }
+  },
+  "r7": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 10
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 1
+      }
+     }
+    ]
+   }
+  },
+  "r8": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "divine",
+       "amount": 22
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1,
+       "stock": 2
+      }
+     }
+    ]
+   }
+  },
+  "absurd": {
+   "listing": {
+    "offers": [
+     {
+      "exchange": {
+       "currency": "exalted",
+       "amount": 99999
+      },
+      "item": {
+       "currency": "omen-of-whittling",
+       "amount": 1
+      }
+     }
+    ]
+   }
+  }
+ },
+ "total": 10
+}

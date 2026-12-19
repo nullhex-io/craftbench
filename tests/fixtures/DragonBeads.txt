@@ -1,0 +1,24 @@
+Item Class: Amulets
+Rarity: Rare
+Dragon Beads
+Solar Amulet
+--------
+Requires: Level 60
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
++12(10-15) to Spirit
+--------
+{ Prefix Modifier "Azure" (Tier: 11) — Mana }
++27(25-34) to maximum Mana
+{ Prefix Modifier "Marchioness'" (Tier: 2) }
++45(43-46) to Spirit
+{ Prefix Modifier "Phantasm's" (Tier: 3) — Evasion }
+36(33-38)% increased Evasion Rating
+{ Suffix Modifier "of Battle" (Tier: 1) — Attack }
++3 to Level of all Melee Skills
+{ Suffix Modifier "of the Rainbow" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }
++15(15-16)% to all Elemental Resistances
+{ Suffix Modifier "of Tranquility" (Tier: 3) — Life, Mana }
+17(16-18)% of Damage taken Recouped as Mana

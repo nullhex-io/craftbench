@@ -1,0 +1,543 @@
+use craftbench::advice::{advise, Engine, Verdict};
+use craftbench::bag::{self, Bag, Entry};
+use craftbench::item::{parse, Kind, Rarity, Side};
+
+fn fx(name: &str) -> String {
+    std::fs::read_to_string(format!("tests/fixtures/{name}.txt")).unwrap()
+}
+
+#[test]
+fn parses_equippable_fixtures() {
+    use Rarity::*;
+    // (fixture, rarity, item level, prefixes, suffixes, corrupted, fractured), expectations from the EE2 fixtures.
+    // NormalShield: EE2 expects ilvl 82 but its own text says 54; the text wins.
+    let cases = [
+        ("NormalItem", Normal, 81, 0, 0, false, false),
+        ("MagicItem", Magic, 32, 1, 1, false, false),
+        ("RareItem", Rare, 80, 3, 1, false, false),
+        ("UniqueItem", Unique, 81, 0, 0, false, false),
+        ("RareWithImplicit", Rare, 79, 1, 3, false, false),
+        ("HighDamageRareItem", Rare, 82, 3, 3, false, true),
+        ("ArmourHighValueRareItem", Rare, 80, 3, 3, false, false),
+        ("WandRareItem", Rare, 82, 2, 2, false, false),
+        ("NormalShield", Normal, 54, 0, 0, false, false),
+        ("TwoImplicitItem", Rare, 80, 2, 3, false, false),
+        ("FracturedItem", Rare, 81, 3, 3, false, true),
+        ("FracturedItemNoModMarked", Rare, 81, 3, 3, false, true),
+        ("RequiresOneAttribute", Rare, 68, 0, 0, false, false),
+        ("NewExplicitTypeDefinitions", Rare, 81, 3, 3, false, true),
+        ("ItemAllTheModifierTypes", Rare, 80, 3, 3, true, true),
+        ("SpectreIncSpirit", Rare, 79, 3, 3, false, false),
+        ("UnidentifiedBase", Rare, 69, 0, 0, false, false),
+        ("UnidentifiedTier", Magic, 54, 0, 0, false, false),
+        ("CharmQuality", Magic, 80, 1, 1, false, false),
+        ("BowThreeAugments", Rare, 80, 3, 3, true, false),
+        ("HeartOfTheWell", Unique, 73, 2, 3, false, false),
+        ("HighCritWeapon", Magic, 81, 1, 1, false, false),
+        ("BloodMagicHelmet", Unique, 82, 0, 0, false, false),
+        ("Mageblood", Unique, 81, 0, 0, false, false),
+    ];
+    let e = Engine::load();
+    for (name, rarity, ilvl, p, s, corrupted, fractured) in cases {
+        let it = parse(&fx(name)).unwrap_or_else(|err| panic!("{name}: {err}"));
+        assert_eq!((it.rarity, it.item_level, it.prefixes(), it.suffixes()), (rarity, ilvl, p, s), "{name}");
+        assert_eq!((it.corrupted, it.fractured), (corrupted, fractured), "{name}");
+        advise(&e, &it); // must not panic
+    }
+    let it = parse(&fx("NewExplicitTypeDefinitions")).unwrap();
+    assert!(it.mods.iter().any(|m| m.kind == craftbench::item::Kind::Desecrated && m.side == Side::Suffix));
+    assert!(parse(&fx("HeartOfTheWell")).unwrap().mods.iter().all(|m| m.unrevealed));
+    // Non-gear and non-item text do not crash.
+    assert!(parse(&fx("UncutSkillGem")).is_ok() && parse(&fx("RareMap")).is_ok());
+    assert!(parse("hello world").is_err());
+    // Plain Ctrl+C (no advanced headers): mods kept, tiers unknown.
+    let plain: String = fx("RareItem").lines().filter(|l| !l.starts_with("{ ")).map(|l| format!("{l}\n")).collect();
+    let it = parse(&plain).unwrap();
+    assert!(!it.advanced && it.mods.len() == 5 && it.mods.iter().all(|m| m.side == Side::Unknown));
+    assert_eq!(advise(&e, &it).verdict, Verdict::Check);
+    // Line suffixes in either order.
+    let it = parse(&plain.replace("Adds 5(1-5) to 82(62-89) Lightning Damage", "Adds 5(1-5) to 82(62-89) Lightning Damage (crafted) (fractured)")).unwrap();
+    assert!(it.mods[0].fractured && it.mods[0].kind == Kind::Crafted);
+    // Plain copy: an implicit line with " — Unscalable Value" is still an implicit.
+    let plain = fx("RareWithImplicit")
+        .lines()
+        .filter(|l| !l.starts_with("{ "))
+        .map(|l| if l.contains("Elemental Resistances") { "+8% to all Elemental Resistances (implicit) — Unscalable Value\n".to_string() } else { format!("{l}\n") })
+        .collect::<String>();
+    let it = parse(&plain).unwrap();
+    // 5 lines: the hybrid mod is two lines in a plain copy.
+    assert_eq!((it.implicits.len(), it.mods.len()), (1, 5));
+}
+
+/// The ring with T1 strength and T1 cold resistance: 2 good mods, 2 open prefixes.
+fn crafting_ring() -> String {
+    fx("RareWithImplicit")
+        .replace("\"of the Wrestler\" (Tier: 7)", "\"of the Wrestler\" (Tier: 1)")
+        .replace("+12(9-12) to Strength", "+33(31-33) to Strength")
+        .replace("\"of the Penguin\" (Tier: 7)", "\"of the Penguin\" (Tier: 1)")
+        .replace("+15(11-15)% to Cold Resistance", "+45(41-45)% to Cold Resistance")
+}
+
+#[test]
+fn crafted_fractured_header_in_any_order() {
+    let e = Engine::load();
+    for q in ["Crafted Fractured", "Fractured Crafted"] {
+        let t = fx("TwoImplicitItem").replace("{ Prefix Modifier \"Fecund\"", &format!("{{ {q} Prefix Modifier \"Fecund\""));
+        let it = parse(&t).unwrap();
+        let m = &it.mods[1];
+        assert_eq!((m.side, m.kind, m.fractured), (Side::Prefix, Kind::Crafted, true), "{q}");
+        assert!(!advise(&e, &it).steps.iter().any(|s| s.title.contains("Fracturing")), "{q}");
+    }
+}
+
+#[test]
+fn whittling_target_unknown_or_tied() {
+    let e = Engine::load();
+    let t = fx("TwoImplicitItem").replace("+94(73-97) to Stun Threshold", "+94(73-97) to Nonsense Rating");
+    let a = advise(&e, &parse(&t).unwrap());
+    let w = a.steps.iter().find(|s| s.title.contains("Whittling")).expect("whittling step");
+    assert!(w.detail.contains("can't tell") && !w.detail.contains("now \""), "{}", w.detail);
+}
+
+#[test]
+fn junk_pointers_name_existing_steps() {
+    let e = Engine::load();
+    let mut texts: Vec<String> = std::fs::read_dir("tests/fixtures")
+        .unwrap()
+        .map(|d| d.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    texts.push(crafting_ring());
+    let mut seen = 0;
+    for t in texts {
+        let a = advise(&e, &parse(&t).unwrap());
+        for s in &a.steps {
+            assert!(!s.detail.contains("{junk}"));
+            if let Some(rest) = s.detail.split("Junk: go to step ").nth(1) {
+                let n: usize = rest.trim_end_matches('.').parse().unwrap();
+                assert!(n <= a.steps.len(), "{} -> step {n} of {}", s.title, a.steps.len());
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 0);
+}
+
+#[test]
+fn essence_definition_only_for_crafted_mods() {
+    let e = Engine::load();
+    // Wand: the normal and essence "+2 to Level of all Spell Skills" ladders tie on this roll.
+    for (head, kind) in [("Prefix Modifier", 'n'), ("Crafted Prefix Modifier", 'e')] {
+        let t = format!("Item Class: Wands\nRarity: Rare\nX\nAttuned Wand\n--------\nItem Level: 80\n--------\n{{ {head} \"X\" }}\n+2 to Level of all Spell Skills\n");
+        let it = parse(&t).unwrap();
+        let m = e.data.match_mod(Some("Wands"), &it.mods[0]).unwrap();
+        assert_eq!(e.data.mods[m.mod_idx].k, kind, "{head}");
+    }
+}
+
+#[test]
+fn ring_plan_offers_exalt_with_sinistral_odds() {
+    let e = Engine::load();
+    let it = parse(&fx("RareWithImplicit")).unwrap();
+    assert_eq!((it.open_prefixes(), it.open_suffixes()), (2, 0));
+    let a = advise(&e, &it);
+    let step = a.steps.iter().find(|s| s.title.contains("Exalted Orb")).expect("exalt step");
+    assert!(step.detail.contains("Omen of Sinistral Exaltation"), "{}", step.detail);
+    // Plain vs Greater is chosen by cost per good hit, and both are shown.
+    assert!(step.detail.contains("Compared: Exalted Orb") && step.detail.contains("Greater Exalted Orb"), "{}", step.detail);
+    let p = step.p.expect("computed odds");
+    assert!(p > 0.0 && p < 1.0, "{p}");
+}
+
+#[test]
+fn recapture_with_extra_mod_updates_entry() {
+    let e = Engine::load();
+    let raw = fx("RareWithImplicit");
+    let old = parse(&raw).unwrap();
+    let old_base = advise(&e, &old).base;
+    let crafted = raw.replace(
+        "+143(124-151) to Evasion Rating\n",
+        "+143(124-151) to Evasion Rating\n{ Prefix Modifier \"Hale\" (Tier: 7) — Life }\n+15(10-19) to maximum Life\n",
+    );
+    let new = parse(&crafted).unwrap();
+    let a = advise(&e, &new);
+    assert_eq!(bag::update_target(&[(old.clone(), old_base)], Some(0), &new, &a.base), Some(0));
+    let change = bag::diff(&old, &new);
+    assert_eq!(change, vec!["added prefix +15 to maximum Life (T7)".to_string()]);
+    assert_eq!(new.open_prefixes(), 1);
+    // A plain Ctrl+C copy then the advanced copy of the same item: no changes.
+    let plain: String = raw
+        .lines()
+        .filter(|l| !l.starts_with("{ "))
+        .map(|l| if l.contains("Elemental Resistances") { format!("{l} (implicit)\n") } else { format!("{l}\n") })
+        .collect();
+    assert_eq!(bag::diff(&parse(&plain).unwrap(), &old), Vec::<String>::new());
+    // Fracturing alone is reported.
+    let fractured = parse(&raw.replace("{ Prefix Modifier \"Vaporous\"", "{ Fractured Prefix Modifier \"Vaporous\"")).unwrap();
+    assert_eq!(bag::diff(&old, &fractured), vec!["now fractured: prefix +143 to Evasion Rating (T3)".to_string()]);
+    // An implicit change is reported (it is part of the price search).
+    let implicit = parse(&raw.replace("+8(7-10)% to all Elemental Resistances", "+10(7-10)% to all Elemental Resistances")).unwrap();
+    assert_eq!(bag::diff(&old, &implicit), vec!["implicit now +10% to all Elemental Resistances".to_string()]);
+}
+
+#[test]
+fn bag_round_trip() {
+    let dir = std::env::temp_dir().join(format!("craftbench-test-{}", std::process::id()));
+    let path = dir.join("bag.json");
+    let bag = Bag { items: vec![Entry { raw: fx("RareItem"), change: vec!["added suffix x".into()],
+            price: Some(craftbench::price::PriceResult {
+                total: 7,
+                listings: vec![craftbench::price::Listing { amount: 2.5, currency: "divine".into() }],
+                relaxed: true,
+                note: None,
+                checked: 1,
+                kind: craftbench::price::SearchKind::Base,
+            }),
+            captured_at: 1_700_000_000,
+        }],
+        auto_price_off: true,
+    };
+    bag.save(&path).unwrap();
+    assert_eq!(Bag::load(&path), Ok(bag));
+    // Bag files from before captured_at still load; their entries count as captured now.
+    std::fs::write(&path, r#"{"items":[{"raw":"x"}]}"#).unwrap();
+    assert!(Bag::load(&path).unwrap().items[0].captured_at >= craftbench::price::now() - 60);
+    // An unreadable bag is moved aside, not overwritten later.
+    std::fs::write(&path, "{ not json").unwrap();
+    assert!(Bag::load(&path).is_err());
+    assert!(dir.join("bag.json.bad").exists() && !path.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn magic_and_regal_rules() {
+    let e = Engine::load();
+    // A magic item with a keeper is a BASE even below the item-level gate.
+    let a = advise(&e, &parse(&fx("HighCritWeapon")).unwrap());
+    assert_eq!(a.verdict, Verdict::Base);
+    // Plain Regal by default; Greater/Perfect only as options.
+    let t = "Item Class: Quivers\nRarity: Normal\nFire Quiver\n--------\nItem Level: 82\n";
+    let a = advise(&e, &parse(t).unwrap());
+    let regal = a.steps.iter().find(|s| s.title.contains("Regal")).expect("regal step");
+    assert_eq!(regal.title, "Regal Orb");
+    assert!(regal.detail.contains("Option: Greater Regal Orb"), "{}", regal.detail);
+}
+
+#[test]
+fn trade_keeps_disabled_junk_apart_from_good_filter() {
+    let e = Engine::load();
+    let it = parse(&fx("HighDamageRareItem")).unwrap();
+    let a = advise(&e, &it);
+    // Only the 173% physical mod is good; the hybrid 78% physical mod is junk here.
+    let good: Vec<bool> = (0..it.mods.len()).map(|i| i == 0).collect();
+    let url = craftbench::trade::search_url(&it, &a.base, &e.trade, &good);
+    let q = url.split("?q=").nth(1).unwrap();
+    let bytes = q.as_bytes();
+    let mut dec = vec![];
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            dec.push(u8::from_str_radix(&q[i + 1..i + 3], 16).unwrap());
+            i += 3;
+        } else {
+            dec.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let v: serde_json::Value = serde_json::from_slice(&dec).unwrap();
+    assert_eq!(v["query"]["status"]["option"], "available");
+    let phys: Vec<_> = v["query"]["stats"][0]["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["id"] == "explicit.stat_1509134228")
+        .map(|f| (f["disabled"].as_bool().unwrap(), f["value"]["min"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(phys, vec![(false, 155.0), (true, 70.0)]);
+}
+
+#[test]
+fn amulet_query_includes_implicit_spirit() {
+    let e = Engine::load();
+    let it = parse(&fx("DragonBeads")).unwrap();
+    let a = advise(&e, &it);
+    let good: Vec<bool> = a.mods.iter().map(|m| m.good.is_some()).collect();
+    let q = craftbench::trade::query(&it, &a.base, &e.trade, &good, false);
+    let filters = q["query"]["stats"][0]["filters"].as_array().unwrap();
+    let spirit = filters.iter().find(|f| f["id"] == "implicit.stat_3981240776").expect("implicit spirit filter");
+    assert_eq!((spirit["disabled"].as_bool(), spirit["value"]["min"].as_f64()), (Some(false), Some(10.0)));
+    // Small integer rolls stay exact: +3 Melee is min 3, not 2.
+    let melee = filters.iter().find(|f| f["id"] == "explicit.stat_9187492").expect("melee filter");
+    assert_eq!(melee["value"]["min"].as_f64(), Some(3.0));
+    // Relaxed: 75% minimums and no disabled filters.
+    let r = craftbench::trade::query(&it, &a.base, &e.trade, &good, true);
+    let rf = r["query"]["stats"][0]["filters"].as_array().unwrap();
+    assert!(rf.iter().all(|f| f["disabled"] == false) && rf.len() < filters.len());
+}
+
+#[test]
+fn canned_trade_replies_give_median_prices() {
+    use craftbench::price;
+    let e = Engine::load();
+    let fetch = serde_json::json!({ "result": [
+        { "listing": { "price": { "type": "~price", "amount": 1, "currency": "divine" } } },
+        { "listing": { "price": { "type": "~price", "amount": 300, "currency": "exalted" } } },
+        { "listing": { "price": { "type": "~price", "amount": 2, "currency": "divine" } } },
+        null,
+        { "listing": { "price": { "type": "~price", "amount": 4, "currency": "divine" } } },
+        { "listing": { "price": { "type": "~price", "amount": 5, "currency": "divine" } } },
+        { "listing": { "price": { "type": "~price", "amount": 9, "currency": "divine" } } },
+    ]});
+    let listings = price::parse_fetch(&fetch);
+    assert_eq!(listings.len(), 6);
+    // Cheapest 5 in divines: 1, ~1.17, 2, 4, 5.
+    assert_eq!(price::median_div(&listings, &e.prices), Some(2.0));
+    // Exchange: 4 cheapest of 3, 3, 3, 4, ... divine; the 99999 exalted listing is ignored.
+    let ex: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tests/fixtures/exchange_whittling.json").unwrap()).unwrap();
+    let rate = |c: &str| match c {
+        "divine" => Some(1.0),
+        "exalted" => Some(0.004),
+        _ => None,
+    };
+    assert_eq!(price::exchange_median(&ex, &rate, 5555.0 * 0.004), Some(3.0));
+    // Zero amounts are skipped, so they cannot become the "cheapest" (or an infinite rate).
+    let zero = serde_json::json!({ "result": {
+        "a": { "listing": { "offers": [{ "exchange": { "currency": "exalted", "amount": 0 }, "item": { "amount": 1 } }] } },
+        "b": { "listing": { "offers": [{ "exchange": { "currency": "exalted", "amount": 250 }, "item": { "amount": 1 } }] } },
+    }});
+    assert_eq!(price::exchange_median(&zero, &|c| (c == "exalted").then_some(1.0), 5555.0), Some(250.0));
+}
+
+#[test]
+fn unique_not_on_ninja_uses_tier() {
+    let mut e = Engine::load();
+    let it = parse(&fx("UniqueItem")).unwrap();
+    assert_eq!(it.name, "The Eternal Spark");
+    let none = craftbench::price::PriceResult { total: 0, listings: vec![], relaxed: false, note: None, checked: 0, kind: Default::default() };
+    // Not on poe.ninja (empty here): NeverSink's tier for the base decides; uniques are never auto-priced.
+    e.tiers = serde_json::from_str(r#"{"version": "t", "checked": "t", "tiers": {"Crystal Focus": "t1"}}"#).unwrap();
+    let mut a = advise(&e, &it);
+    assert_eq!(a.verdict, Verdict::Sell);
+    assert!(!craftbench::advice::auto_price(&it, &a));
+    // An identified unique with no live listings goes to CHECK, tier or not.
+    craftbench::advice::apply_live(&mut a, &it, &none, &e.prices);
+    assert_eq!(a.verdict, Verdict::Check);
+    // Another base of the same unique (by name) inherits the tier.
+    let other = parse(&fx("UniqueItem").replace("\nCrystal Focus\n", "\nRunemastered Crystal Focus\n")).unwrap();
+    assert_eq!(advise(&e, &other).verdict, Verdict::Sell);
+    // Unidentified (the name line is the base type): never auto-priced, searched by base only,
+    // and an empty result keeps the tier verdict.
+    let unid = craftbench::item::Item { unidentified: true, name: "Crystal Focus".into(), ..it.clone() };
+    let mut a = advise(&e, &unid);
+    assert!(!craftbench::advice::auto_price(&unid, &a));
+    assert!(craftbench::trade::query(&unid, &a.base, &e.trade, &[], false)["query"].get("name").is_none());
+    craftbench::advice::apply_live(&mut a, &unid, &none, &e.prices);
+    assert_eq!(a.verdict, Verdict::Sell);
+    // A Runemastered base takes the plain base's tier even without the unique's name.
+    let rune = craftbench::item::Item { base: "Runemastered Crystal Focus".into(), name: "Runemastered Crystal Focus".into(), ..unid.clone() };
+    assert_eq!(advise(&e, &rune).verdict, Verdict::Sell);
+    e.tiers = serde_json::from_str(r#"{"version": "t", "checked": "t", "tiers": {}}"#).unwrap();
+    assert_eq!(advise(&e, &it).verdict, Verdict::Salvage);
+}
+
+#[test]
+fn duplicate_stats_sum_before_flooring() {
+    let e = Engine::load();
+    // 173% and 77% increased Physical Damage: floor(250 x 0.9) = 225, not 155 + 69 = 224.
+    let it = parse(&fx("HighDamageRareItem").replace("78(75-79)% increased Physical Damage", "77(75-79)% increased Physical Damage")).unwrap();
+    let a = advise(&e, &it);
+    let q = craftbench::trade::query(&it, &a.base, &e.trade, &[], false);
+    let phys: Vec<_> = q["query"]["stats"][0]["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["id"] == "explicit.stat_1509134228")
+        .map(|f| f["value"]["min"].as_f64().unwrap())
+        .collect();
+    assert_eq!(phys, vec![225.0]);
+}
+
+#[test]
+fn auto_price_only_for_check_and_craft() {
+    let all = [Verdict::Craft, Verdict::Check, Verdict::Base, Verdict::Salvage, Verdict::Sell, Verdict::Chance];
+    let allowed: Vec<_> = all.into_iter().filter(|v| v.auto_price()).collect();
+    assert_eq!(allowed, vec![Verdict::Craft, Verdict::Check]);
+}
+
+#[test]
+fn chance_base_and_omen_rule() {
+    let mut e = Engine::load();
+    e.chance = serde_json::from_str(
+        r#"{"source": "t", "checked": "t", "bases": {"Heavy Belt": {"targets": [{"unique": "Headhunter", "note": "jackpot"}]}}}"#,
+    )
+    .unwrap();
+    let it = parse("Item Class: Belts\nRarity: Normal\nHeavy Belt\n--------\nItem Level: 80\n").unwrap();
+    let a = advise(&e, &it);
+    assert_eq!(a.verdict, Verdict::Chance, "{}", a.reason);
+    assert!(a.reason.contains("Heavy Belt can become Headhunter (jackpot)"), "{}", a.reason);
+    // Omen at 0.5 div; Check price on the white base feeds the omen line.
+    e.prices.live.insert("Omen of Chance".into(), craftbench::data::Live { div: 0.5, at: craftbench::price::now() });
+    let omen = |base_div: f64| {
+        let listing = craftbench::price::Listing { amount: base_div, currency: "divine".into() };
+        let r = craftbench::price::PriceResult { total: 5, listings: vec![listing; 5], relaxed: false, note: None, checked: 0, kind: craftbench::price::SearchKind::Base };
+        let mut a = advise(&e, &it);
+        craftbench::advice::apply_live(&mut a, &it, &r, &e.prices);
+        a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().detail.clone()
+    };
+    assert!(omen(0.1).starts_with("Omen of Chance: NO, a replacement Heavy Belt costs ~0.10 div"), "{}", omen(0.1));
+    assert!(omen(2.0).starts_with("Omen of Chance: YES, a replacement Heavy Belt costs ~2.00 div"), "{}", omen(2.0));
+    // An empty base search says so; an item-kind result never feeds the omen rule.
+    let mut a = advise(&e, &it);
+    let empty = craftbench::price::PriceResult { total: 0, listings: vec![], relaxed: false, note: None, checked: 0, kind: craftbench::price::SearchKind::Base };
+    craftbench::advice::apply_live(&mut a, &it, &empty, &e.prices);
+    let line = |a: &craftbench::advice::Advice| a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().detail.clone();
+    assert!(line(&a).contains("no white Heavy Belt listed in divine/exalted/chaos"), "{}", line(&a));
+    let mut a = advise(&e, &it);
+    let item_kind = craftbench::price::PriceResult { kind: craftbench::price::SearchKind::Item, ..empty };
+    craftbench::advice::apply_live(&mut a, &it, &item_kind, &e.prices);
+    assert!(line(&a).contains("Press Check price"), "{}", line(&a));
+}
+
+#[test]
+fn bag_updates_only_the_same_item() {
+    let e = Engine::load();
+    let raw = fx("RareWithImplicit");
+    let old = parse(&raw).unwrap();
+    let base = advise(&e, &old).base;
+    let target = |new: &craftbench::item::Item| bag::update_target(&[(old.clone(), base.clone())], Some(0), new, &base);
+    // Another rare of the same base and item level, no shared mods: a new entry.
+    let other = raw
+        .replace("Rune Loop", "Doom Coil")
+        .replace("{ Prefix Modifier \"Vaporous\" (Tier: 3) — Defences }\n+143(124-151) to Evasion Rating\n", "{ Prefix Modifier \"Hale\" (Tier: 7) — Life }\n+15(10-19) to maximum Life\n")
+        .replace("+12(9-12) to Strength", "+12(9-12) to Dexterity")
+        .replace("8(8-12)% increased Mana Regeneration Rate\n5% increased Light Radius\n", "")
+        .replace("{ Suffix Modifier \"of Warmth\" (Tier: 3) — Mana }\n", "")
+        .replace("Cold Resistance", "Fire Resistance");
+    assert_eq!(target(&parse(&other).unwrap()), None);
+    // Unidentified items show no "Requires: Level" (real format).
+    let unid = parse("Item Class: Rings\nRarity: Rare\nPrismatic Ring\n--------\nItem Level: 79\n--------\nUnidentified\n").unwrap();
+    assert_eq!(unid.required_level, None);
+    let up = |old: &craftbench::item::Item, new: &craftbench::item::Item| bag::update_target(&[(old.clone(), base.clone())], Some(0), new, &base);
+    // Identifying the selected unidentified item updates it in place (whatever the level).
+    assert_eq!(up(&unid, &old), Some(0));
+    // Two unidentified rings never match: the second is a new entry.
+    assert_eq!(up(&unid, &unid.clone()), None);
+    // A chanced white base that became a unique: updated in place.
+    let white = parse("Item Class: Rings\nRarity: Normal\nPrismatic Ring\n--------\nItem Level: 79\n").unwrap();
+    let unique = craftbench::item::Item { rarity: craftbench::item::Rarity::Unique, name: "Some Unique".into(), ..white.clone() };
+    assert_eq!(up(&white, &unique), Some(0));
+    // Renamed so only the mod rule applies: an exalt keeps 3 of 3, a chaos 2 of 3.
+    let three = raw.replace("{ Suffix Modifier \"of the Penguin\" (Tier: 7) — Elemental, Cold, Resistance }\n+15(11-15)% to Cold Resistance\n", "");
+    let renamed = |t: &str| parse(&t.replace("Rune Loop", "Doom Coil")).unwrap();
+    assert_eq!(up(&parse(&three).unwrap(), &renamed(&raw)), Some(0));
+    let chaos = three.replace("+12(9-12) to Strength", "+12(9-12) to Dexterity");
+    assert_eq!(up(&parse(&three).unwrap(), &renamed(&chaos)), Some(0));
+}
+
+fn ninja_fixture() -> craftbench::data::Ninja {
+    let (lines, ex_per_div) = craftbench::data::Ninja::parse(&std::fs::read_to_string("tests/fixtures/ninja_accessories.json").unwrap()).unwrap();
+    let n = craftbench::data::Ninja { fetched: craftbench::price::now() - 3 * 3600, types: Default::default(), ex_per_div: ex_per_div.unwrap(), lines };
+    let types = vec![("UniqueAccessories".to_string(), Ok((n.lines.clone(), Some(n.ex_per_div))))];
+    n.merge(types, n.fetched).0
+}
+
+#[test]
+fn ninja_overview_parses_and_matches() {
+    let n = ninja_fixture();
+    assert_eq!((n.lines.len(), n.ex_per_div), (6, 274.1));
+    // Name and base first, then name only.
+    assert_eq!(n.find("Waistgate", "Heavy Belt", false).unwrap().value, 0.0073);
+    assert_eq!(n.find("Waistgate", "Runemastered Heavy Belt", false).unwrap().value, 1.0);
+    assert_eq!(n.find("Mageblood", "Some Other Belt", false).unwrap().value, 404.0);
+    // Name only: the line with the most listings (Heavy Belt 2353, not Runemastered 13).
+    assert_eq!(n.find("Waistgate", "Some Other Belt", false).unwrap().value, 0.0073);
+    // A refresh where one type fails keeps that type's cached lines and updates the others.
+    let line = |name: &str| craftbench::data::NinjaLine { name: name.into(), base_type: "Spear".into(), value: 2.0, listings: 9, corrupted: false, ninja_type: String::new() };
+    let (old, _) = n.merge(vec![("UniqueWeapons".to_string(), Ok((vec![line("Old Spear")], None)))], 1);
+    let old = craftbench::data::Ninja { lines: [old.lines, n.lines.clone()].concat(), ..old };
+    let results = vec![("UniqueAccessories".to_string(), Err("timeout".to_string())), ("UniqueWeapons".to_string(), Ok((vec![line("New Spear")], Some(280.0))))];
+    let (merged, updated) = old.merge(results, 2);
+    assert_eq!((updated, merged.ex_per_div, merged.lines.len()), (1, 280.0, 7));
+    assert!(merged.find("New Spear", "Spear", false).is_some() && merged.find("Old Spear", "Spear", false).is_none());
+    // An empty reply counts as a failed type: its cached lines stay.
+    let empty = craftbench::data::Ninja::parse(r#"{"core":{"rates":{"exalted":270.0}},"lines":[]}"#);
+    assert!(empty.is_err());
+    let (kept, updated) = merged.merge(vec![("UniqueAccessories".to_string(), empty)], 3);
+    assert_eq!((updated, kept.lines.len(), kept.type_time("UniqueAccessories")), (0, 6, n.fetched));
+    assert!(n.find("Not A Unique", "Utility Belt", false).is_none());
+}
+
+#[test]
+fn ninja_decides_unique_verdicts() {
+    let mut e = Engine::load();
+    e.ninja = ninja_fixture();
+    let unique = |name: &str, base: &str| parse(&format!("Item Class: Amulets\nRarity: Unique\n{name}\n{base}\n--------\nItem Level: 80\n")).unwrap();
+    let a = advise(&e, &unique("Mageblood", "Utility Belt"));
+    assert_eq!(a.verdict, Verdict::Sell);
+    assert!(a.reason.starts_with("Expensive: ~404.0 div on poe.ninja (fetched "), "{}", a.reason);
+    let yoke = unique("Yoke of Suffering", "Bloodstone Amulet");
+    let a = advise(&e, &yoke);
+    assert_eq!(a.verdict, Verdict::Salvage);
+    assert_eq!(a.reason, "Cheap: ~222 ex on poe.ninja: vendor or disenchant.");
+    e.ninja.lines.iter_mut().filter(|l| l.name == "Yoke of Suffering").for_each(|l| l.listings = 3);
+    let a = advise(&e, &yoke);
+    assert_eq!(a.verdict, Verdict::Check);
+    assert!(a.reason.starts_with("Few listings on poe.ninja"), "{}", a.reason);
+}
+
+#[test]
+fn borrowed_shield_odds_name_bucklers() {
+    // STR/DEX shields have no real poe2db weights: every percentage must name Bucklers,
+    // including the 0% "Skip" step (ilvl 10: no good suffix can roll yet).
+    let e = Engine::load();
+    let shield = |base: &str, ilvl: u32, mods: &str| {
+        let t = format!("Item Class: Shields\nRarity: Rare\nX\n{base}\n--------\nItem Level: {ilvl}\n--------\n{mods}");
+        advise(&e, &parse(&t).unwrap())
+    };
+    let full = "{ Prefix Modifier \"Hale\" }\n+15(10-19) to maximum Life\n{ Prefix Modifier \"Reinforced\" }\n+12(8-15) to Armour\n{ Prefix Modifier \"Robust\" }\n12(10-14)% increased Armour\n";
+    let mut zero = false;
+    for ilvl in [82, 10] {
+        let a = shield("Hardwood Targe", ilvl, full);
+        let pct: Vec<_> = a.steps.iter().flat_map(|s| [&s.odds, &s.detail]).filter(|x| x.contains("% good") || x.contains("Under 2%")).collect();
+        assert!(!pct.is_empty(), "ilvl {ilvl}");
+        for x in pct {
+            assert!(x.contains("(estimated from Bucklers)"), "{x}");
+            zero |= x.starts_with("0% good");
+        }
+    }
+    assert!(zero);
+    // Both sides open on a Tower Shield: over a quarter of the tiers are unweighted, so no %.
+    let open = "{ Prefix Modifier \"Hale\" }\n+150(150-174) to maximum Life\n{ Suffix Modifier \"of the Kiln\" }\n+40(36-40)% to Fire Resistance\n";
+    let a = shield("Painted Tower Shield", 82, open);
+    let ex = a.steps.iter().find(|s| s.title.contains("Exalted Orb")).unwrap();
+    assert_eq!((ex.odds.as_str(), ex.p), ("odds unknown: too many unweighted mods", None));
+}
+
+#[test]
+fn update_version_compare() {
+    use craftbench::update::newer;
+    assert!(newer("v1.5.2", "1.5.1") && newer("v1.10.0", "1.9.9") && newer("v2.0.0", "1.5.1"));
+    assert!(!newer("v1.5.1", "1.5.1") && !newer("v1.4.9", "1.5.1"));
+    assert!(!newer("1.6.0", "1.5.1") && !newer("v1.6.0-beta", "1.5.1") && !newer("v1.6", "1.5.1"));
+}
+
+#[test]
+fn update_signature_checks() {
+    use craftbench::update::verify;
+    // Throwaway test key; only its public half is in the repo.
+    let key = std::fs::read_to_string("tests/fixtures/update_test.pub").unwrap();
+    let exe = std::fs::read("tests/fixtures/update_payload.bin").unwrap();
+    let sig = std::fs::read_to_string("tests/fixtures/update_payload.bin.minisig").unwrap();
+    assert_eq!(verify(key.trim(), &exe, &sig, "v9.9.9"), Ok(()));
+    let mut tampered = exe.clone();
+    tampered[0] ^= 1;
+    assert!(verify(key.trim(), &tampered, &sig, "v9.9.9").unwrap_err().contains("does not match"));
+    // The trusted comment names another release...
+    assert!(verify(key.trim(), &exe, &sig, "v9.9.8").unwrap_err().contains("not \"craftbench v9.9.8\""));
+    // ...and rewriting it to match fails the signature over the comment.
+    let forged = sig.replace("craftbench v9.9.9", "craftbench v9.9.8");
+    assert!(verify(key.trim(), &exe, &forged, "v9.9.8").unwrap_err().contains("does not match"));
+    // The embedded release key decodes, and it is not the test key.
+    assert!(verify(craftbench::update::PUBLIC_KEY, &exe, &sig, "v9.9.9").unwrap_err().contains("does not match"));
+}

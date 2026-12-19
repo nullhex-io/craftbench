@@ -1,0 +1,144 @@
+{
+ "core": {
+  "rates": {
+   "exalted": 274.1,
+   "chaos": 19.75
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": 527,
+   "itemId": "Mageblood Utility Belt",
+   "name": "Mageblood",
+   "baseType": "Utility Belt",
+   "category": "Belt",
+   "primaryValue": 404.0,
+   "listingCount": 1352,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 125.8,
+    "data": [
+     0,
+     28.56,
+     39.74,
+     71.6,
+     114.6,
+     123.6,
+     125.8
+    ]
+   }
+  },
+  {
+   "id": 360,
+   "itemId": "The Gnashing Sash Wide Belt",
+   "name": "The Gnashing Sash",
+   "baseType": "Wide Belt",
+   "category": "Belt",
+   "primaryValue": 204.0,
+   "listingCount": 3,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -69.83,
+    "data": [
+     null,
+     null,
+     0,
+     12.12,
+     -10.22,
+     -46.75,
+     -69.83
+    ]
+   }
+  },
+  {
+   "id": 721,
+   "itemId": "Waistgate Runemastered Heavy Belt",
+   "name": "Waistgate",
+   "baseType": "Runemastered Heavy Belt",
+   "category": "Belt",
+   "primaryValue": 1.0,
+   "listingCount": 13,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 325.2,
+    "data": [
+     0,
+     null,
+     null,
+     877.9,
+     417.4,
+     750.3,
+     325.2
+    ]
+   }
+  },
+  {
+   "id": 297,
+   "itemId": "Yoke of Suffering Bloodstone Amulet",
+   "name": "Yoke of Suffering",
+   "baseType": "Bloodstone Amulet",
+   "category": "Amulet",
+   "primaryValue": 0.8101,
+   "listingCount": 5148,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -94.21,
+    "data": [
+     0,
+     -39.37,
+     -50,
+     -67.3,
+     -86.39,
+     -91.48,
+     -94.21
+    ]
+   }
+  },
+  {
+   "id": 658,
+   "itemId": "Eventide Petals Veridical Chain",
+   "name": "Eventide Petals",
+   "baseType": "Veridical Chain",
+   "category": "Amulet",
+   "primaryValue": 0.05063,
+   "listingCount": 3009,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -46.18,
+    "data": [
+     0,
+     730.2,
+     100.6,
+     6.03,
+     38.39,
+     5.61,
+     -46.18
+    ]
+   }
+  },
+  {
+   "id": 312,
+   "itemId": "Waistgate Heavy Belt",
+   "name": "Waistgate",
+   "baseType": "Heavy Belt",
+   "category": "Belt",
+   "primaryValue": 0.0073,
+   "listingCount": 2353,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -85.09,
+    "data": [
+     0,
+     225.6,
+     -88.23,
+     -90.21,
+     -82.19,
+     -92.03,
+     -85.09
+    ]
+   }
+  }
+ ]
+}
