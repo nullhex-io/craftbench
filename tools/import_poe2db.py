@@ -7,12 +7,12 @@
   data/exchange_ids.json  currency name -> exchange id   (trade API data/static, optional)
   data/unique_bases.json  unique name -> its base types  (trade API data/items, optional)
 
-Usage: python3 tools/import_poe2db.py [--weights WEIGHTS.json] <cache_dir> <trade2_stats.json> <trade2_items.json> <out_dir> [trade2_static.json]
+Usage: python3 tools/import_poe2db.py [--weights SHEET.xlsx] <cache_dir> <trade2_stats.json> <trade2_items.json> <out_dir> [trade2_static.json]
 
 --weights names the private spreadsheet of recombinator research (not in this
 repository, used with permission). With it, equipment tier rows that poe2db leaves
-unweighted take the research weight of the same affix tier name on the same base class
-and side; jewels, charms and tablets are never filled. Without it, the output is built
+unweighted take the research weight of the same mod and affix tier name on the same
+base class and side; jewels, charms and tablets are never filled. Without it, the output is built
 from poe2db alone.
 
 poe2db pages are downloaded once into <cache_dir> (at least 1 s apart, as
@@ -178,7 +178,7 @@ def weight(row):
 
 
 def sheets(path):
-    """The tabs of an .xlsx as {name: [{column letter: text}]}, read with the standard library."""
+    """The tabs of an .xlsx as {name: {row number: {column letter: text}}}, read with the standard library."""
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
     q = "{%s}" % ns["m"]
     with zipfile.ZipFile(path) as z:
@@ -186,48 +186,73 @@ def sheets(path):
         rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
         out = {}
         for sh in ET.fromstring(z.read("xl/workbook.xml")).iter(q + "sheet"):
-            rows = []
+            rows = {}
             for r in ET.fromstring(z.read("xl/" + rels[sh.get("{%s}id" % ns["r"])])).iter(q + "row"):
                 row = {}
                 for c in r.findall("m:c", ns):
                     v = c.find("m:v", ns)
                     if v is not None:
                         row[re.match("[A-Z]+", c.get("r")).group(0)] = strings[int(v.text)] if c.get("t") == "s" else v.text
-                rows.append(row)
+                rows[int(r.get("r"))] = row
             out[sh.get("name")] = rows
     return out
 
 
+def mod_key(text):
+    """Mod text with numbers, "+", "#" and spacing normalised, so poe2db's and the sheet's wording compare."""
+    return re.sub(r"\s+", " ", re.sub(r"[+#\d.]", "", text.lower())).strip()
+
+
 def fill_weights(path, bases, named):
     """Fill unknown (-1) equipment rows from the research spreadsheet. `named` holds
-    (slug, side, tier name, row) for every poe2db tier row. Returns (filled, differing,
-    unmatched sheet rows)."""
+    (slug, side, mod text, tier name, row) for every poe2db normal tier row. A sheet tier
+    is used only when base class, side, mod text and tier name all match. Returns
+    (filled, differing, unmatched sheet tiers)."""
     tabs = sheets(path)
     slug_of = {v[0].upper(): k for k, v in PAGES.items()}
     slug_of["BUCKLER"] = "Bucklers"
-    # (slug, side, tier name) -> [(level, weight)]; the per-element wand and staff rows have no class here
-    by_name = {}
-    for w, lv, nm in zip(*(tabs[t][1:] for t in ("WEIGHTS", "ILVLS", "NAMES"))):
+    # (slug, side, mod key, tier name) -> [(level, weight)]
+    by_key = {}
+    unmapped, bad_rows, bad_cells = set(), 0, 0
+    for n, w in tabs["WEIGHTS"].items():
+        lv, nm = tabs["ILVLS"].get(n, {}), tabs["NAMES"].get(n, {})
+        if n == 1:
+            continue
+        if not (w.get("A") and w.get("C") and w.get("B", "")[:1] in ("P", "S")) or any(t.get(c) != w.get(c) for t in (lv, nm) for c in "ABC"):
+            bad_rows += 1
+            continue
         slug = slug_of.get(w["A"])
-        if slug and bases[slug]["group"] not in ("Jewels", "Charms", "Tablets"):
-            for col in "DEFGHIJKLMNOP":
-                if col in w:
-                    by_name.setdefault((slug, w["B"][0].lower(), nm[col]), []).append((int(float(lv[col])), float(w[col])))
+        if not slug:
+            if not re.fullmatch(r"(FIRE|ICE|LIGHTNING|PHYSICAL|CHAOS) (WAND|STAFF)", w["A"]):  # no per-element classes here, on purpose
+                unmapped.add(w["A"])
+            continue
+        if bases[slug]["group"] in ("Jewels", "Charms", "Tablets"):
+            continue
+        for col in "DEFGHIJKLMNOP":
+            if col in w:
+                try:
+                    by_key.setdefault((slug, w["B"][0].lower(), mod_key(w["C"]), nm[col]), []).append((int(float(lv[col])), round(float(w[col]))))
+                except (KeyError, ValueError):
+                    bad_cells += 1
     used, filled, differ = set(), 0, 0
-    for slug, side, name, row in named:
-        cand = by_name.get((slug, side, name), [])
-        # the same level, else the only tier of that name (tiers moved level in 1.0)
+    for slug, side, text, name, row in named:
+        key = (slug, side, mod_key(text), name)
+        cand = by_key.get(key, [])
+        # the same level, else the only tier of that mod and name (tiers moved level in 1.0)
         pick = [c for c in cand if c[0] == row[0]] or (cand if len(cand) == 1 else [])
         if not pick:
             continue
-        used.add((slug, side, name, pick[0][0]))
-        w = int(pick[0][1])
+        used.add((key, pick[0][0]))
         if row[1] == -1:
-            row[1] = w
+            row[1] = pick[0][1]
             filled += 1
-        elif row[1] != w:
+        elif row[1] != pick[0][1]:
             differ += 1
-    unmatched = sum(1 for (slug, side, name), c in by_name.items() for lv, _ in c if (slug, side, name, lv) not in used)
+    unmatched = sum(1 for k, c in by_key.items() for lv, _ in c if (k, lv) not in used)
+    if unmapped:
+        print(f"Spreadsheet classes with no class here: {', '.join(sorted(unmapped))}")
+    if bad_rows or bad_cells:
+        print(f"Spreadsheet rows skipped (tabs disagree or unreadable): {bad_rows}; unreadable cells skipped: {bad_cells}")
     return filled, differ, unmatched
 
 
@@ -237,7 +262,7 @@ def main(cache, stats, trade_items, out_dir, static=None, weights=None):
     trade_bases = {e["type"] for g in it["result"] for e in g["entries"] if "name" not in e}
 
     bases, items, mods, tiers, index = {}, {}, [], {}, {}
-    named = []  # (slug, side, tier name, row) for the --weights fill
+    named = []  # (slug, side, mod text, tier name, row) for the --weights fill
     essence_rows = []  # (essence name, base id, row)
     dropped = set()
 
@@ -268,7 +293,7 @@ def main(cache, stats, trade_items, out_dir, static=None, weights=None):
                 row = [int(r["Level"]), weight(r) if k == "n" else -1, ranges]
                 tiers[str(mi)].setdefault(slug, []).append(row)
                 if k == "n":
-                    named.append((slug, a, r["Name"], row))
+                    named.append((slug, a, t, r["Name"], row))
         for kind in ("essence", "perfect_essence"):
             for r in mv.get(kind) or []:
                 if AFFIX.get(str(r.get("ModGenerationTypeID"))):

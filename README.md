@@ -80,6 +80,6 @@ To cross-compile on Linux, install mingw-w64 and the `x86_64-pc-windows-gnu` tar
 
 ## Licence
 
-The code is MIT licensed (see [LICENSE](LICENSE)). Files derived from poe2db in `data/` are CC BY-NC-SA 3.0 (see [DATA-LICENSE.md](DATA-LICENSE.md)).
+The code is MIT licensed (see [LICENSE](LICENSE)). The mods, tiers and essences derived from poe2db in `data/` are CC BY-NC-SA 3.0 (see [DATA-LICENSE.md](DATA-LICENSE.md)). The spawn weights are the Prohibited Library's, used with permission, and are not relicensed by this project.
 
 Craftbench is a fan-made tool. It isn't affiliated with or endorsed by Grinding Gear Games. Path of Exile is a trademark of Grinding Gear Games.
