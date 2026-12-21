@@ -330,6 +330,21 @@ fn one_fake_cheap_exchange_listing_does_not_set_the_price() {
         .collect();
     let v = serde_json::json!({ "result": result });
     assert_eq!(craftbench::price::exchange_median(&v, &|c| (c == "exalted").then_some(1.0), 5555.0), Some(269.0));
+    // Chaos Orb, same day: most listings are "1 divine or more for 1 chaos" placeholders
+    // above the real sellers (15 to 29 ex, or 1 divine for 12). 1.6.0 took their median.
+    let listing = |pay: f64, cur: &str, items: f64| serde_json::json!({ "listing": { "offers": [{ "exchange": { "currency": cur, "amount": pay }, "item": { "amount": items } }] } });
+    let mut chaos: Vec<_> = [15.0, 15.0, 15.0, 15.0, 16.0, 16.0, 17.0, 18.0, 20.0, 20.0, 29.0, 500.0].iter().map(|&a| listing(a, "exalted", 1.0)).collect();
+    chaos.extend((0..5).map(|_| listing(1.0, "divine", 12.0)));
+    chaos.extend([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 6.0, 9.0, 10.0, 10.0, 10.0, 34.0, 38.0, 99.0, 99.0, 500.0, 999.0].iter().map(|&a| listing(a, "divine", 1.0)));
+    let in_ex = |c: &str| match c {
+        "exalted" => Some(1.0),
+        "divine" => Some(285.0),
+        _ => None,
+    };
+    assert_eq!(craftbench::price::exchange_median(&serde_json::json!({ "result": chaos }), &in_ex, 5555.0), Some(15.0));
+    // Omen of Whittling, same day, in divines: one fake at 0.1 and two at 1 below the real 3.
+    let omen: Vec<_> = [0.105, 1.0, 1.0, 3.0, 3.0, 3.0, 3.0, 3.0, 4.5, 5.0, 5.0, 100.0, 100.0, 1000.0].iter().map(|&a| listing(a, "divine", 1.0)).collect();
+    assert_eq!(craftbench::price::exchange_median(&serde_json::json!({ "result": omen }), &|c| (c == "divine").then_some(1.0), 19.5), Some(3.0));
 }
 
 #[test]

@@ -147,11 +147,14 @@ pub fn median_div(listings: &[Listing], prices: &Prices) -> Option<f64> {
     median(v)
 }
 
-/// Price per item from a currency-exchange response: the median of the 4 cheapest
-/// listings, converted with `rate` (currency id -> unit). After conversion it ignores
-/// prices of `absurd` or more (5555 exalted in the result unit); zero, negative and
-/// non-finite amounts are skipped. Then only prices within a factor of 3 of the median
-/// of all listings count, so one fake cheap listing cannot set the price.
+/// Price per item from a currency-exchange response, converted with `rate` (currency
+/// id -> unit). After conversion it ignores prices of `absurd` or more (5555 exalted in
+/// the result unit); zero, negative and non-finite amounts are skipped.
+///
+/// The price is the median of the 4 cheapest listings of the cheapest group: the lowest
+/// price that at least 2 other listings sit within twice of. One or two fake cheap
+/// listings are passed over, and so is any number of overpriced placeholder listings
+/// above the real sellers. With no such group (a thin market), the median of them all.
 pub fn exchange_median(v: &Value, rate: &dyn Fn(&str) -> Option<f64>, absurd: f64) -> Option<f64> {
     let results: Vec<&Value> = match &v["result"] {
         Value::Object(m) => m.values().collect(),
@@ -167,11 +170,12 @@ pub fn exchange_median(v: &Value, rate: &dyn Fn(&str) -> Option<f64>, absurd: f6
             (pay > 0.0 && items > 0.0 && p.is_finite() && p > 0.0 && p < absurd).then_some(p)
         })
         .collect();
-    let m = median(per.clone())?;
-    per.retain(|&p| p >= m / 3.0 && p <= m * 3.0);
     per.sort_by(f64::total_cmp);
-    per.truncate(4);
-    median(per)
+    let group = |i: usize| per[i..].iter().take_while(|&&p| p <= per[i] * 2.0).take(4).copied().collect::<Vec<f64>>();
+    match (0..per.len()).map(group).find(|g| g.len() >= 3) {
+        Some(g) => median(g),
+        None => median(per),
+    }
 }
 
 /// Limits per endpoint, learned from the X-Rate-Limit-* headers of every response.
