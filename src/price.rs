@@ -153,8 +153,9 @@ pub fn median_div(listings: &[Listing], prices: &Prices) -> Option<f64> {
 ///
 /// The price is the median of the 4 cheapest listings of the cheapest group: the lowest
 /// price that at least 2 other listings sit within twice of. One or two fake cheap
-/// listings are passed over, and so is any number of overpriced placeholder listings
-/// above the real sellers. With no such group (a thin market), the median of them all.
+/// listings below half the real price are passed over, and so are overpriced
+/// placeholder listings above the real sellers. With no such group (a thin market),
+/// the median of them all.
 pub fn exchange_median(v: &Value, rate: &dyn Fn(&str) -> Option<f64>, absurd: f64) -> Option<f64> {
     let results: Vec<&Value> = match &v["result"] {
         Value::Object(m) => m.values().collect(),
