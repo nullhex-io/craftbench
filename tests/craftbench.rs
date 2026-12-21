@@ -614,7 +614,12 @@ fn magic_item_gets_annulment_and_alchemy_cards_and_defences_count_as_good() {
     assert_eq!(a.verdict, Verdict::Base);
     let titles: Vec<&str> = a.steps.iter().map(|s| s.title.as_str()).collect();
     assert!(titles.contains(&"Orb of Annulment") && titles.contains(&"Orb of Alchemy"), "{titles:?}");
-    // A T2 flat armour mod on a body armour is a wanted mod (it was junk before 1.6.2).
+    // Alchemy replaces the current mods, so its odds are those of the same base with no mods.
+    let bare = fx("MagicItem").replace("Item Level: 32", "Item Level: 82").replace("Rarity: Magic", "Rarity: Normal").replace("Crackling Temple Maul of the Brute", "Temple Maul");
+    let n = advise(&e, &parse(bare.split("{ Prefix").next().unwrap()).unwrap());
+    let alch = |a: &craftbench::advice::Advice| a.steps.iter().find(|s| s.title == "Orb of Alchemy").unwrap().odds.clone();
+    assert_eq!(alch(&a), alch(&n));
+    // A T2 flat armour mod on a body armour is a wanted mod (it used to count as junk).
     let a = advise(&e, &parse(&fx("ArmourHighValueRareItem")).unwrap());
     assert_eq!(a.note, "4 good");
 }

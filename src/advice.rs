@@ -258,10 +258,13 @@ impl Ctx<'_> {
             .collect()
     }
     fn odds(&self, prefix: bool, suffix: bool, floor: u32, skip: Option<usize>) -> Option<Odds> {
+        self.odds_excluding(prefix, suffix, floor, &self.groups(skip))
+    }
+    /// Odds of a new mod when mods of the `exclude` groups cannot roll.
+    fn odds_excluding(&self, prefix: bool, suffix: bool, floor: u32, exclude: &HashSet<String>) -> Option<Odds> {
         let base = self.base_id.as_deref()?;
         let (_, slot) = self.slot?;
-        let exclude = self.groups(skip);
-        let q = OddsQuery { base, ilvl: self.item.item_level, prefix, suffix, floor, exclude: &exclude };
+        let q = OddsQuery { base, ilvl: self.item.item_level, prefix, suffix, floor, exclude };
         let data = &self.e.data;
         Some(data.add_mod_odds(&q, &|mi, rank| slot.good_label(&data.mods[mi], rank).map(str::to_string)))
     }
@@ -732,9 +735,10 @@ fn plan_normal(c: &Ctx, a: &mut Advice) {
     alchemy_step(c, a, "Makes it Rare with 4 random mods, skipping the Magic stage.", "a Rare item cannot be made Normal or Magic again");
 }
 
-/// Normal or Magic to Rare in one orb (strategy.md 2.1).
+/// Normal or Magic to Rare in one orb (strategy.md 2.1). All 4 mods are new, so the
+/// item's current mods do not block any.
 fn alchemy_step(c: &Ctx, a: &mut Advice, effect: &str, risk: &str) {
-    let o = c.odds(true, true, 0, None);
+    let o = c.odds_excluding(true, true, 0, &HashSet::new());
     let mut s = c.step("Orb of Alchemy", effect, o.as_ref(), &["Orb of Alchemy"]);
     if let Some(p) = s.p.take() {
         s.odds = format!("{:.1}% good per mod", p * 100.0);
@@ -767,7 +771,7 @@ fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
     };
     a.note = format!("{k} good");
     magic_finish(c, a, item.mods.len() < 2);
-    if k < item.mods.len() {
+    if !c.junk_on(None).0.is_empty() {
         annul_step(c, a);
     }
     alchemy_step(c, a, "Makes it Rare with 4 random mods in place of its current ones.", "replaces the current mods; a Rare cannot be made Magic again");
