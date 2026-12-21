@@ -149,8 +149,9 @@ pub fn median_div(listings: &[Listing], prices: &Prices) -> Option<f64> {
 
 /// Price per item from a currency-exchange response: the median of the 4 cheapest
 /// listings, converted with `rate` (currency id -> unit). After conversion it ignores
-/// prices of `absurd` or more (5555 exalted in the result unit) and anything over 10x
-/// the cheapest; zero, negative and non-finite amounts are skipped.
+/// prices of `absurd` or more (5555 exalted in the result unit); zero, negative and
+/// non-finite amounts are skipped. Then only prices within a factor of 3 of the median
+/// of all listings count, so one fake cheap listing cannot set the price.
 pub fn exchange_median(v: &Value, rate: &dyn Fn(&str) -> Option<f64>, absurd: f64) -> Option<f64> {
     let results: Vec<&Value> = match &v["result"] {
         Value::Object(m) => m.values().collect(),
@@ -166,9 +167,9 @@ pub fn exchange_median(v: &Value, rate: &dyn Fn(&str) -> Option<f64>, absurd: f6
             (pay > 0.0 && items > 0.0 && p.is_finite() && p > 0.0 && p < absurd).then_some(p)
         })
         .collect();
+    let m = median(per.clone())?;
+    per.retain(|&p| p >= m / 3.0 && p <= m * 3.0);
     per.sort_by(f64::total_cmp);
-    let cheapest = *per.first()?;
-    per.retain(|&p| p <= cheapest * 10.0);
     per.truncate(4);
     median(per)
 }

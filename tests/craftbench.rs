@@ -310,6 +310,18 @@ fn canned_trade_replies_give_median_prices() {
 }
 
 #[test]
+fn one_fake_cheap_exchange_listing_does_not_set_the_price() {
+    // Divine Orb bought with exalted, live 21 Dec 2026: the "1 ex" listing used to win.
+    let ex = [1, 250, 250, 288, 289, 300, 300, 300, 304, 310, 310, 320, 330, 335, 350, 500, 5555, 5555, 5555, 9999, 100000];
+    let result: Vec<_> = ex
+        .iter()
+        .map(|a| serde_json::json!({ "listing": { "offers": [{ "exchange": { "currency": "exalted", "amount": a }, "item": { "amount": 1 } }] } }))
+        .collect();
+    let v = serde_json::json!({ "result": result });
+    assert_eq!(craftbench::price::exchange_median(&v, &|c| (c == "exalted").then_some(1.0), 5555.0), Some(269.0));
+}
+
+#[test]
 fn unique_not_on_ninja_uses_tier() {
     let mut e = Engine::load();
     let it = parse(&fx("UniqueItem")).unwrap();
