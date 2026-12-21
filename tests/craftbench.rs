@@ -582,6 +582,11 @@ fn rare_with_junk_gets_chaos_annulment_and_finishing_cards() {
         assert_eq!(s.options.iter().filter(|o| o.picked).count(), 1);
         assert_eq!(s.title, s.options.iter().find(|o| o.picked).unwrap().name);
     }
+    // At item level 35 or lower the Sanguar card still comes before the Vaal Orb.
+    let low = advise(&e, &parse(&fx("ArmourHighValueRareItem").replace("Item Level: 80", "Item Level: 30")).unwrap());
+    let low_titles: Vec<&str> = low.steps.iter().map(|s| s.title.as_str()).collect();
+    assert!(low_titles.iter().any(|t| t.starts_with("Sanguar")), "{low_titles:?}");
+    assert_eq!(low_titles.last(), Some(&"Vaal Orb"), "{low_titles:?}");
     // Armour under 20% quality gets Armourer's Scrap first.
     let it = parse(&fx("ArmourHighValueRareItem")).unwrap();
     assert_eq!(titles.contains(&"Armourer's Scrap"), it.quality < 20);

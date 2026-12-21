@@ -681,7 +681,7 @@ fn plan_chance(c: &Ctx, a: &mut Advice) -> bool {
     a.steps.push(
         c.info("Orb of Chance", "Turns this Normal item into a random unique of its base, or destroys it.", "odds not published", &["Orb of Chance"])
             .risk("destroys the item on a miss")
-            .note("Jackpot uniques take about 1,000 to 2,000 orbs or more (community estimate); most results are junk."),
+            .note("Jackpot uniques take about 1,000 to 2,000 orbs or more (community estimate); most results are destroyed or a low unique."),
     );
     a.steps.push(
         c.info("Omen of Chance", "Keeps the base when the Orb of Chance fails; it is used up on every attempt.", "", &["Omen of Chance"])
@@ -761,7 +761,7 @@ fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
         (0, Some(g)) => format!("Item level {} allows {}.", item.item_level, g.why),
         _ => format!("Magic with {k} good mod(s)."),
     };
-    a.note = "make rare".into();
+    a.note = format!("{k} good");
     magic_finish(c, a, item.mods.len() < 2);
 }
 
@@ -906,7 +906,7 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
             let title = format!("{bone}{}", omen.map(|o| format!(" + {o}")).unwrap_or_default());
             let mut s = c
                 .info(title, effect, "odds unknown", &cost)
-                .note("Omen of Abyssal Echoes allows one reroll of the three options.");
+                .note("The reveal offers three mods; Omen of Abyssal Echoes allows one reroll of them.");
             s.caveat = "Desecrated mod weights are unknown.".into();
             a.steps.push(s);
         }
@@ -1010,6 +1010,8 @@ fn chaos_step(c: &Ctx, a: &mut Advice, op: usize, os: usize) {
     let hit = cands[pick].chance.unwrap_or(0.0);
     if hit < 1.0 {
         s = s.risk(keeper_risk(hit));
+        // The odds above are for one junk mod leaving; a keeper may leave instead.
+        s.caveat = format!("{} New-mod odds assume a junk mod is removed.", s.caveat).trim().to_string();
     }
     if unknown_levels {
         s = s.note("Some mod levels are unknown, so the app can't tell which mod Whittling removes.");
@@ -1140,7 +1142,9 @@ fn warnings(c: &Ctx, a: &mut Advice) {
             _ => "Sanguar Thread",
         };
         if c.good_count() > 0 && !item.any_fractured() {
-            a.steps.push(c.info(mark, "Marks one mod; the Forgemaster's Bench then raises it one tier.", "+1 tier", &[mark]));
+            // Before the Vaal Orb card: nothing can be crafted after corrupting.
+            let at = a.steps.iter().position(|s| s.title == "Vaal Orb").unwrap_or(a.steps.len());
+            a.steps.insert(at, c.info(mark, "Marks one mod; the Forgemaster's Bench then raises it one tier.", "+1 tier", &[mark]));
         }
     } else {
         a.warnings.push(
