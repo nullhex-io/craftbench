@@ -8,6 +8,9 @@
       "good": [
         { "groups": ["MovementVelocity"], "max_tier": 3, "label": "movement speed" },
         { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["BaseLocalDefences"], "max_tier": 2, "label": "flat defences" },
+        { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
+        { "groups": ["DefencesPercentAndStunThreshold"], "max_tier": 2, "label": "defence hybrid" },
         { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
         { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
         { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
@@ -19,6 +22,9 @@
       "base_gate": { "ilvl": 75, "why": "top flat damage tier (ilvl 75)" },
       "good": [
         { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["BaseLocalDefencesAndLife"], "max_tier": 2, "label": "defence + life hybrid" },
+        { "groups": ["BaseLocalDefences"], "max_tier": 2, "label": "flat defences" },
+        { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
         { "groups": ["PhysicalDamage"], "max_tier": 3, "label": "flat physical" },
         { "groups": ["IncreasedAttackSpeed"], "max_tier": 2, "label": "attack speed" },
         { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 2, "label": "+skill levels" },
@@ -35,6 +41,8 @@
       "good": [
         { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
         { "groups": ["BaseLocalDefencesAndLife"], "max_tier": 2, "label": "defence + life hybrid" },
+        { "groups": ["BaseLocalDefences"], "max_tier": 2, "label": "flat defences" },
+        { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
         { "groups": ["IncreaseSocketedGemLevel"], "max_tier": 2, "label": "+skill levels" },
         { "groups": ["CriticalStrikeChanceIncrease"], "max_tier": 2, "label": "crit chance" },
         { "groups": ["ItemFoundRarityIncrease", "ItemFoundRarityIncreasePrefix"], "max_tier": 1, "label": "rarity" },
@@ -52,6 +60,7 @@
         { "groups": ["BaseSpirit"], "max_tier": 3, "label": "spirit" },
         { "groups": ["BaseLocalDefencesAndLife", "BaseLocalDefencesAndDefencePercent"], "max_tier": 2, "label": "defence hybrid" },
         { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
+        { "groups": ["BaseLocalDefences"], "max_tier": 2, "label": "flat defences" },
         { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
         { "groups": ["ChaosResistance"], "max_tier": 3, "label": "chaos resistance" },
         { "groups": ["Strength", "Dexterity", "Intelligence"], "max_tier": 2, "label": "attribute" }
@@ -149,6 +158,9 @@
       "base_gate": { "ilvl": 81, "why": "max resistance and top resistance tiers (ilvl 81)" },
       "good": [
         { "groups": ["IncreasedLife"], "max_tier": 3, "label": "life" },
+        { "groups": ["BaseLocalDefences"], "max_tier": 2, "label": "flat defences" },
+        { "groups": ["DefencesPercent"], "max_tier": 2, "label": "% defences" },
+        { "groups": ["DefencesPercentAndStunThreshold"], "max_tier": 2, "label": "defence hybrid" },
         { "groups": ["MaximumColdResist", "MaximumFireResist", "MaximumLightningResistance", "MaximumResistances", "MaximumChaosResistance"], "max_tier": 2, "label": "max resistance" },
         { "groups": ["IncreasedShieldBlockPercentage"], "max_tier": 2, "label": "block" },
         { "groups": ["FireResistance", "ColdResistance", "LightningResistance"], "max_tier": 3, "label": "resistance" },
