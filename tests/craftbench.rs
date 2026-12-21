@@ -95,15 +95,15 @@ fn whittling_target_unknown_or_tied() {
     let e = Engine::load();
     let t = fx("TwoImplicitItem").replace("+94(73-97) to Stun Threshold", "+94(73-97) to Nonsense Rating");
     let a = advise(&e, &parse(&t).unwrap());
-    // Unknown levels: no Whittling row, and a note to check the levels in game.
+    // Unknown levels: no Whittling row, and a note that the app can't tell what it removes.
     let w = a.steps.iter().find(|s| s.title.contains("Chaos Orb")).expect("chaos step");
-    assert!(w.notes.iter().any(|n| n.contains("can't tell") && n.contains("check the levels in game")), "{:?}", w.notes);
+    assert!(w.notes.iter().any(|n| n.contains("can't tell which mod Whittling removes")), "{:?}", w.notes);
     assert!(!w.options.iter().any(|o| o.name.contains("Whittling")) && !w.title.contains("Whittling"), "{w:?}");
 }
 
-/// Every fixture's plan: junk pointers name existing steps, and the step text stays short.
+/// Every fixture's cards: short factual text, and removal cards state the computed keeper risk.
 #[test]
-fn junk_pointers_name_existing_steps() {
+fn cards_are_short_and_state_removal_risks() {
     let e = Engine::load();
     let mut texts: Vec<String> = std::fs::read_dir("tests/fixtures")
         .unwrap()
@@ -116,13 +116,14 @@ fn junk_pointers_name_existing_steps() {
     for t in texts {
         let a = advise(&e, &parse(&t).unwrap());
         for s in &a.steps {
-            let texts = [&s.effect, &s.hit, &s.miss].into_iter().chain(&s.notes);
-            assert!(texts.clone().all(|t| !t.contains("{junk}")), "{s:?}");
-            assert!(s.effect.chars().count() <= 100 && s.hit.chars().count() <= 70 && s.miss.chars().count() <= 70, "{s:?}");
-            assert!(s.notes.len() <= 3 && s.notes.iter().all(|n| n.chars().count() <= 120), "{:?}", s.notes);
-            if let Some(rest) = s.miss.strip_prefix("go to step ") {
-                let n: usize = rest.parse().unwrap();
-                assert!(n > 1 && n <= a.steps.len(), "{} -> step {n} of {}", s.title, a.steps.len());
+            let mut texts = [&s.effect, &s.risk].into_iter().chain(&s.notes);
+            assert!(texts.all(|t| !t.contains("go to step") && !t.contains("price check")), "{s:?}");
+            assert!(s.effect.chars().count() <= 100 && s.risk.chars().count() <= 70, "{s:?}");
+            assert!(s.notes.len() <= 2 && s.notes.iter().all(|n| n.chars().count() <= 120), "{:?}", s.notes);
+            if s.title.contains("Chaos Orb") || s.title.contains("Orb of Annulment") {
+                let hit = s.options.iter().find(|o| o.picked).and_then(|o| o.chance).unwrap();
+                let want = if hit < 1.0 { format!("{:.0}% removes a keeper", (1.0 - hit) * 100.0) } else { String::new() };
+                assert_eq!(s.risk, want, "{}", s.title);
                 seen += 1;
             }
         }
@@ -224,13 +225,13 @@ fn magic_and_regal_rules() {
     // A magic item with a keeper is a BASE even below the item-level gate.
     let a = advise(&e, &parse(&fx("HighCritWeapon")).unwrap());
     assert_eq!(a.verdict, Verdict::Base);
-    // Plain Regal by default; Greater/Perfect only as options.
+    // The card is titled by the cheapest Regal per good mod; the others are table rows.
     let t = "Item Class: Quivers\nRarity: Normal\nFire Quiver\n--------\nItem Level: 82\n";
     let a = advise(&e, &parse(t).unwrap());
     let regal = a.steps.iter().find(|s| s.title.contains("Regal")).expect("regal step");
     assert_eq!(regal.title, "Regal Orb");
     assert!(regal.options.iter().any(|o| o.name == "Greater Regal Orb" && !o.picked), "{:?}", regal.options);
-    // The Normal base also gets the Orb of Alchemy gamble after the Transmute route.
+    // The Normal base also gets an Orb of Alchemy card after the Transmute route.
     assert!(a.steps.iter().position(|s| s.title == "Orb of Alchemy") > a.steps.iter().position(|s| s.title == "Regal Orb"));
 }
 
@@ -382,9 +383,9 @@ fn duplicate_stats_sum_before_flooring() {
 
 #[test]
 fn auto_price_only_for_check_and_craft() {
-    let all = [Verdict::Craft, Verdict::Check, Verdict::Base, Verdict::Salvage, Verdict::Sell, Verdict::Chance];
+    let all = [Verdict::Keep, Verdict::Check, Verdict::Base, Verdict::Salvage, Verdict::Sell, Verdict::Chance];
     let allowed: Vec<_> = all.into_iter().filter(|v| v.auto_price()).collect();
-    assert_eq!(allowed, vec![Verdict::Craft, Verdict::Check]);
+    assert_eq!(allowed, vec![Verdict::Keep, Verdict::Check]);
 }
 
 #[test]
@@ -407,8 +408,8 @@ fn chance_base_and_omen_rule() {
         craftbench::advice::apply_live(&mut a, &it, &r, &e.prices);
         a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().notes[0].clone()
     };
-    assert!(omen(0.1).starts_with("Skip it: a new Heavy Belt costs ~26 ex"), "{}", omen(0.1));
-    assert!(omen(2.0).starts_with("Use it: a new Heavy Belt costs ~2.0 div"), "{}", omen(2.0));
+    assert_eq!(omen(0.1), "A new Heavy Belt costs ~26 ex, less than the omen.");
+    assert_eq!(omen(2.0), "A new Heavy Belt costs ~2.0 div, more than the omen.");
     // An empty base search says so; an item-kind result never feeds the omen rule.
     let mut a = advise(&e, &it);
     let empty = craftbench::price::PriceResult { total: 0, listings: vec![], relaxed: false, note: None, checked: 0, kind: craftbench::price::SearchKind::Base };
@@ -418,7 +419,7 @@ fn chance_base_and_omen_rule() {
     let mut a = advise(&e, &it);
     let item_kind = craftbench::price::PriceResult { kind: craftbench::price::SearchKind::Item, ..empty };
     craftbench::advice::apply_live(&mut a, &it, &item_kind, &e.prices);
-    assert!(line(&a).contains("press Check price"), "{}", line(&a));
+    assert!(line(&a).contains("not known until Check price runs"), "{}", line(&a));
 }
 
 #[test]
@@ -565,16 +566,16 @@ fn update_signature_checks() {
 }
 
 #[test]
-fn rare_with_junk_gets_chaos_annulment_and_finishing_steps() {
+fn rare_with_junk_gets_chaos_annulment_and_finishing_cards() {
     let e = Engine::load();
     let a = advise(&e, &parse(&fx("ArmourHighValueRareItem")).unwrap());
     assert_eq!(a.verdict, Verdict::Check);
     let titles: Vec<&str> = a.steps.iter().map(|s| s.title.as_str()).collect();
     let pos = |name: &str| titles.iter().position(|t| t.contains(name)).unwrap_or_else(|| panic!("{name} in {titles:?}"));
-    // Junk removal (Chaos, then Annulment), then quality, price check, Divine (rolls low) and Vaal last.
-    assert!(pos("Chaos Orb") < pos("Orb of Annulment"));
-    assert!(pos("Orb of Annulment") < pos("Price check") && pos("Price check") < pos("Divine Orb"));
-    assert_eq!(titles.last(), Some(&"Optional: Vaal Orb"));
+    // Junk removal (Chaos, then Annulment), then quality, Divine (rolls known) and Vaal last.
+    assert!(pos("Chaos Orb") < pos("Orb of Annulment") && pos("Orb of Annulment") < pos("Divine Orb"));
+    assert!(!titles.iter().any(|t| t.contains("Price check")));
+    assert_eq!(titles.last(), Some(&"Vaal Orb"));
     for name in ["Chaos Orb", "Orb of Annulment"] {
         let s = &a.steps[pos(name)];
         assert!(!s.options.is_empty() && s.options.iter().all(|o| o.chance.is_some_and(|p| p > 0.0 && p <= 1.0)), "{:?}", s.options);

@@ -10,7 +10,8 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    Craft,
+    /// Rare with 2 good mods and an open slot that can still roll a good mod.
+    Keep,
     Check,
     Base,
     Salvage,
@@ -22,7 +23,7 @@ pub enum Verdict {
 impl Verdict {
     pub fn label(self) -> &'static str {
         match self {
-            Verdict::Craft => "CRAFT",
+            Verdict::Keep => "KEEP",
             Verdict::Check => "CHECK",
             Verdict::Base => "BASE",
             Verdict::Salvage => "SALVAGE",
@@ -31,10 +32,10 @@ impl Verdict {
         }
     }
 
-    /// Only items that may be worth crafting or checking get an automatic trade price check
+    /// Only KEEP and CHECK items get an automatic trade price check
     /// (CHANCE items get the white-base search and poe.ninja's unique prices instead).
     pub fn auto_price(self) -> bool {
-        matches!(self, Verdict::Check | Verdict::Craft)
+        matches!(self, Verdict::Check | Verdict::Keep)
     }
 }
 
@@ -47,23 +48,22 @@ pub struct ModInfo {
     pub groups: Vec<String>,
 }
 
-/// One plan step, drawn as short separate lines.
+/// One currency card: facts about what it does to this item, drawn as short lines.
 #[derive(Clone, Debug, Default)]
 pub struct Step {
     /// The currency or currencies to use.
     pub title: String,
     /// One sentence: what this step does to the item.
     pub effect: String,
-    /// What to do after a good or a bad result; empty when it does not apply.
-    pub hit: String,
-    pub miss: String,
+    /// What a bad result costs, as a fact ("67% removes a keeper"); empty when nothing.
+    pub risk: String,
     /// Wanted mod families this step can roll, each with its chance, most likely first.
     pub wanted: Vec<(String, f64)>,
     /// The alternatives compared for this step; one is picked.
     pub options: Vec<Opt>,
     /// Heading of the options' last column ("per good mod").
     pub per: String,
-    /// Up to 3 short facts that change what the player does.
+    /// Up to 2 short facts about this currency on this item.
     pub notes: Vec<String>,
     /// How far to trust the odds ("Odds are estimates: ..."), once per step.
     pub caveat: String,
@@ -89,12 +89,8 @@ pub struct Opt {
 }
 
 impl Step {
-    fn hit(mut self, s: &str) -> Step {
-        self.hit = s.into();
-        self
-    }
-    fn miss(mut self, s: &str) -> Step {
-        self.miss = s.into();
+    fn risk(mut self, s: impl Into<String>) -> Step {
+        self.risk = s.into();
         self
     }
     fn note(mut self, s: impl Into<String>) -> Step {
@@ -231,9 +227,6 @@ fn tier_for(ilvl: u32, greater: u32, perfect: Option<u32>) -> (&'static str, u32
         None => ("", 0),
     }
 }
-
-/// Marker in a step's `miss`, replaced once all steps are known.
-const JUNK: &str = "{junk}";
 
 /// Essences that work on Rares like Perfect Essences (strategy.md 2.2), not on Magic items.
 const RARE_ESSENCES: [&str; 6] =
@@ -437,6 +430,11 @@ fn mod_text(data: &Data, mi: usize, base: &str, lvl: u32) -> String {
     })
 }
 
+/// The RISK line of a removal: the chance it takes a keeper instead of junk.
+fn keeper_risk(junk_chance: f64) -> String {
+    format!("{:.0}% removes a keeper", (1.0 - junk_chance) * 100.0)
+}
+
 fn rank_of(data: &Data, mi: usize, base: &str, lvl: u32) -> Option<u32> {
     let ladder = data.ladder(mi, base).filter(|l| !l.is_empty())?;
     let i = ladder.iter().position(|r| r.0 == lvl).unwrap_or(ladder.len() - 1);
@@ -485,7 +483,7 @@ fn tier_verdict(a: &mut Advice, tier: Option<&str>) {
     (a.verdict, a.reason, a.note, a.tier_based) = (v, reason.into(), note.into(), true);
 }
 
-/// Automatic price check on capture: CHECK and CRAFT, never uniques (poe.ninja prices them)
+/// Automatic price check on capture: CHECK and KEEP, never uniques (poe.ninja prices them)
 /// or unidentified items (the search would only know the base name).
 pub fn auto_price(item: &Item, a: &Advice) -> bool {
     !item.unidentified && item.rarity != Rarity::Unique && a.verdict.auto_price()
@@ -527,7 +525,7 @@ pub fn apply_live(a: &mut Advice, item: &Item, r: &crate::price::PriceResult, pr
         }
         let line = match crate::price::median_div(&r.listings, prices) {
             Some(x) => omen_line(&a.base, Some(x), prices),
-            None => format!("No white {} listed in divine/exalted/chaos: price it by hand.", a.base),
+            None => format!("No white {} listed in divine/exalted/chaos.", a.base),
         };
         if let Some(s) = a.steps.iter_mut().find(|s| s.title == "Omen of Chance") {
             s.notes = vec![line];
@@ -593,12 +591,6 @@ pub fn advise(e: &Engine, item: &Item) -> Advice {
     };
     decide(&c, &mut a);
     warnings(&c, &mut a);
-    let n = a.steps.len();
-    for (i, s) in a.steps.iter_mut().enumerate() {
-        if s.miss == JUNK {
-            s.miss = if i + 1 < n { format!("go to step {}", i + 2) } else { "stop; sell or salvage it as is".into() };
-        }
-    }
     a.mods = c.mods;
     a
 }
@@ -651,8 +643,8 @@ fn decide(c: &Ctx, a: &mut Advice) {
     if item.corrupted {
         if k >= 3 {
             a.verdict = Verdict::Check;
-            a.reason = format!("Corrupted with {k} good mods: price check it; it cannot be crafted.");
-            a.note = "price check".into();
+            a.reason = format!("Corrupted with {k} good mods: it cannot be crafted.");
+            a.note = format!("{k} good");
         } else {
             a.verdict = Verdict::Salvage;
             a.reason = format!("Corrupted: cannot be crafted, and only {k} good mod(s).");
@@ -688,8 +680,7 @@ fn plan_chance(c: &Ctx, a: &mut Advice) -> bool {
     a.note = "orb of chance".into();
     a.steps.push(
         c.info("Orb of Chance", "Turns this Normal item into a random unique of its base, or destroys it.", "odds not published", &["Orb of Chance"])
-            .hit("press F6 to price the unique")
-            .miss("the item is gone or worth nothing")
+            .risk("destroys the item on a miss")
             .note("Jackpot uniques take about 1,000 to 2,000 orbs or more (community estimate); most results are junk."),
     );
     a.steps.push(
@@ -700,15 +691,15 @@ fn plan_chance(c: &Ctx, a: &mut Advice) -> bool {
 }
 
 /// Omen of Chance only saves the white base on a failed roll (it does not change the odds)
-/// and is used up every attempt: worth it only when it costs less than another white base.
+/// and is used up every attempt: the line compares its price with another white base.
 /// Both prices are live: the omen from the exchange, the base from Check price.
 pub fn omen_line(base: &str, base_div: Option<f64>, prices: &Prices) -> String {
     let omen = prices.live.get("Omen of Chance").map(|l| l.div);
     match (base_div, omen) {
-        (Some(x), Some(o)) if x > o => format!("Use it: a new {base} costs ~{}, more than the omen.", prices.fmt(x)),
-        (Some(x), Some(_)) => format!("Skip it: a new {base} costs ~{}, less than the omen.", prices.fmt(x)),
-        (Some(x), None) => format!("Use it only if it costs less than a new {base} (~{}); press Refresh prices.", prices.fmt(x)),
-        (None, _) => format!("Use it only if a new white {base} costs more; press Check price to see."),
+        (Some(x), Some(o)) if x > o => format!("A new {base} costs ~{}, more than the omen.", prices.fmt(x)),
+        (Some(x), Some(_)) => format!("A new {base} costs ~{}, less than the omen.", prices.fmt(x)),
+        (Some(x), None) => format!("A new {base} costs ~{}; the omen's live price is not known.", prices.fmt(x)),
+        (None, _) => format!("The price of a new white {base} is not known until Check price runs."),
     }
 }
 
@@ -725,7 +716,7 @@ fn plan_normal(c: &Ctx, a: &mut Advice) {
             a.verdict = Verdict::Salvage;
             a.reason = format!("Item level {} is below {} needed for {}.", item.item_level, g.ilvl, g.why);
             a.note = format!("ilvl {}", item.item_level);
-            a.steps.push(c.info("Salvage or vendor", "Vendor it for gold, or salvage it if it has quality or sockets.", "", &[]));
+            a.steps.push(c.info("Salvage or vendor", "Vendoring gives gold; salvaging gives currency only if it has quality or sockets.", "", &[]));
             return;
         }
         None => return,
@@ -735,18 +726,16 @@ fn plan_normal(c: &Ctx, a: &mut Advice) {
     let level = if floor > 0 { format!(" of level {floor}+") } else { String::new() };
     a.steps.push(
         c.step(format!("{t}Orb of Transmutation"), format!("Makes it Magic with one random mod{level}."), o.as_ref(), &[&format!("{t}Orb of Transmutation")])
-            .hit("go to step 2")
-            .miss("vendor it for Transmute shards; use another base"),
+            .risk("a Magic item cannot be made Normal again (no Orb of Scouring)"),
     );
-    magic_finish(c, a, 2, true);
-    // The cheap volume gamble that skips the Magic stage (strategy.md 2.1).
+    magic_finish(c, a, true);
+    // Normal to Rare in one orb (strategy.md 2.1).
     let o = c.odds(true, true, 0, None);
-    let mut s = c.step("Orb of Alchemy", "Makes it Rare with 4 random mods: a cheap gamble that skips the Magic stage.", o.as_ref(), &["Orb of Alchemy"]);
+    let mut s = c.step("Orb of Alchemy", "Makes it Rare with 4 random mods, skipping the Magic stage.", o.as_ref(), &["Orb of Alchemy"]);
     if let Some(p) = s.p.take() {
         s.odds = format!("{:.1}% good per mod", p * 100.0);
     }
-    a.steps.push(s.hit("press F6 and follow the new plan").miss("vendor it for Regal shards"));
-    a.steps.push(c.info("Or sell the white base", "Good high-level bases sell as they are: check Trade first.", "", &[]));
+    a.steps.push(s.risk("a Rare item cannot be made Normal or Magic again"));
 }
 
 fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
@@ -762,33 +751,33 @@ fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
         };
         a.note = "no good mods".into();
         a.steps.push(
-            c.info("Vendor", "Vendor it for Transmute shards (there is no scouring in PoE2).", "", &[])
-                .note("Keep 3 of the same base for the Forgemaster's Bench if the base is good."),
+            c.info("Vendor", "Vendoring gives Transmutation Shards; there is no Orb of Scouring in PoE2.", "", &[])
+                .note("The Forgemaster's Bench turns 3 items of one base and rarity into 1 new item."),
         );
         return;
     }
     a.verdict = Verdict::Base;
     a.reason = match (k, gate) {
-        (0, Some(g)) => format!("Item level {} allows {}: finish it to Rare.", item.item_level, g.why),
-        _ => format!("Magic base with {k} good mod(s): finish it to Rare, ideally with a guaranteed essence mod."),
+        (0, Some(g)) => format!("Item level {} allows {}.", item.item_level, g.why),
+        _ => format!("Magic with {k} good mod(s)."),
     };
     a.note = "make rare".into();
-    magic_finish(c, a, 1, item.mods.len() < 2);
+    magic_finish(c, a, item.mods.len() < 2);
 }
 
 /// Augment (if a slot is open) then an essence or a Regal.
-fn magic_finish(c: &Ctx, a: &mut Advice, first: usize, augment: bool) {
+fn magic_finish(c: &Ctx, a: &mut Advice, augment: bool) {
     let item = c.item;
     if augment {
         let (t, floor) = c.trans_tier();
         let (p, s) = if item.rarity == Rarity::Normal { (true, true) } else { (item.open_prefixes() > 0, item.open_suffixes() > 0) };
         let o = c.odds(p, s, floor, None);
         let level = if floor > 0 { format!(" of level {floor}+") } else { String::new() };
-        a.steps.push(
-            c.step(format!("{t}Orb of Augmentation"), format!("Adds a second random mod{level}."), o.as_ref(), &[&format!("{t}Orb of Augmentation")])
-                .hit(&format!("go to step {}", first + 1))
-                .miss("stop, unless the first mod is rare and valuable"),
-        );
+        let mut st = c.step(format!("{t}Orb of Augmentation"), format!("Adds a second random mod{level}."), o.as_ref(), &[&format!("{t}Orb of Augmentation")]);
+        if let Some(p) = st.p {
+            st = st.risk(format!("{:.0}% fills the last Magic slot with a mod that is not wanted", (1.0 - p) * 100.0));
+        }
+        a.steps.push(st);
     }
     match c.magic_essence() {
         Some((ess, text, rank, label)) => {
@@ -799,20 +788,19 @@ fn magic_finish(c: &Ctx, a: &mut Advice, first: usize, augment: bool) {
             a.steps.push(c.info(ess.clone(), effect, "guaranteed", &[&ess]));
         }
         None => {
-            // Plain Regal by default; Greater/Perfect only as options (no tier rule in strategy.md).
-            let o = c.odds(true, true, 0, None);
-            let mut cands = vec![Cand::new("Regal Orb", &["Regal Orb"], o.as_ref().and_then(Odds::p))];
-            let mut all = vec![o.clone()];
-            for (orb, floor) in [("Greater Regal Orb", 35), ("Perfect Regal Orb", 50)] {
+            // Plain, Greater and Perfect Regal; the card shows the cheapest per good mod.
+            let mut cands = vec![];
+            let mut all = vec![];
+            for (orb, floor) in [("Regal Orb", 0), ("Greater Regal Orb", 35), ("Perfect Regal Orb", 50)] {
                 if item.item_level >= floor {
                     let of = c.odds(true, true, floor, None);
                     cands.push(Cand::new(orb, &[orb], of.as_ref().and_then(Odds::p)));
                     all.push(of);
                 }
             }
-            let (mut rows, _) = c.compare(&cands);
-            rows.iter_mut().enumerate().for_each(|(i, r)| r.picked = i == 0);
-            let mut s = c.step("Regal Orb", "Makes it Rare and adds one random mod.", o.as_ref(), &["Regal Orb"])
+            let (rows, pick) = c.compare(&cands);
+            let orb = cands[pick].name.clone();
+            let mut s = c.step(orb.clone(), "Makes it Rare and adds one random mod.", all[pick].as_ref(), &[&orb])
                 .note("No essence adds a wanted mod on this base.");
             if rows.len() > 1 {
                 s.items = cands.iter().flat_map(|c| c.items.clone()).collect();
@@ -836,19 +824,19 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
     };
     if k >= 3 {
         a.verdict = Verdict::Check;
-        a.reason = format!("{k} good mods: price check it before spending more ({side_txt}).");
-        a.note = "price check".into();
+        a.reason = format!("{k} good mods and {side_txt}.");
+        a.note = format!("{k} good");
     } else if k == 2 && open > 0 && c.odds(op > 0, os > 0, 0, None).and_then(|o| o.p()) != Some(0.0) {
-        a.verdict = Verdict::Craft;
-        a.reason = format!("2 good mods and {side_txt}: one more good mod makes it sellable.");
+        a.verdict = Verdict::Keep;
+        a.reason = format!("2 good mods and {side_txt}.");
         a.note = side_txt.clone();
     } else {
         a.verdict = Verdict::Salvage;
-        a.reason = format!("Only {k} good mod(s) ({side_txt}): not worth more currency.");
+        a.reason = format!("Only {k} good mod(s) ({side_txt}).");
         a.note = format!("{k} good");
         a.steps.push(
-            c.info("Salvage or vendor", "Vendor it for Regal shards, or salvage it if it has quality or sockets.", "", &[])
-                .note("Three failed rares of one base can go to the Forgemaster's Bench."),
+            c.info("Salvage or vendor", "Vendoring gives Regal Shards; salvaging gives currency only if it has quality or sockets.", "", &[])
+                .note("The Forgemaster's Bench turns 3 rares of one base into 1 new rare."),
         );
     }
 
@@ -866,8 +854,11 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
                 &format!("{:.0}% keeper", p * 100.0),
                 &["Fracturing Orb"],
             )
-            .note("Only worth it if the finished item sells for about 4 div or more.")
-            .note("Fracture before desecrating, and never after a Forgemark or Bloodmark (it fractures the mark).");
+            .note("Desecrated mods cannot be fractured.")
+            .note("Used after a Forgemark or Bloodmark, the orb fractures the mark.");
+        if p < 1.0 {
+            s = s.risk(format!("{:.0}% locks a mod that is not wanted", (1.0 - p) * 100.0));
+        }
         s.p = Some(p);
         a.steps.push(s);
     }
@@ -878,7 +869,7 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
 
     // Junk removal: essence or alloy swap, Chaos, Annulment.
     let junk_any = !c.junk_on(None).0.is_empty();
-    if matches!(a.verdict, Verdict::Craft | Verdict::Check) && junk_any {
+    if matches!(a.verdict, Verdict::Keep | Verdict::Check) && junk_any {
         if let Some((ess, text, label, side, junk, n)) = c.perfect_swap() {
             let omen = if side == Side::Prefix { "Omen of Sinistral Crystallisation" } else { "Omen of Dextral Crystallisation" };
             let p = junk as f64 / n as f64;
@@ -888,9 +879,10 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
             }
             let mut s = c
                 .info(format!("{ess} + {omen}"), effect, &format!("{:.0}% hits junk", p * 100.0), &[&ess, omen])
-                .hit("stop and price check")
-                .miss("a keeper is gone: price check what is left")
-                .note("It uses the item's one crafted-mod slot and cannot be removed later: do it last.");
+                .note("Uses the item's one crafted-mod slot; crafted mods cannot be removed.");
+            if p < 1.0 {
+                s = s.risk(keeper_risk(p));
+            }
             s.p = Some(p);
             a.steps.push(s);
         }
@@ -914,9 +906,7 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
             let title = format!("{bone}{}", omen.map(|o| format!(" + {o}")).unwrap_or_default());
             let mut s = c
                 .info(title, effect, "odds unknown", &cost)
-                .hit("keep the best of the three options")
-                .miss("none is a keeper: stop and sell")
-                .note("Arm Omen of Abyssal Echoes first to reroll the three options once.");
+                .note("Omen of Abyssal Echoes allows one reroll of the three options.");
             s.caveat = "Desecrated mod weights are unknown.".into();
             a.steps.push(s);
         }
@@ -927,8 +917,8 @@ fn plan_rare(c: &Ctx, a: &mut Advice, k: usize, op: usize, os: usize) {
     }
 }
 
-/// Selling a CHECK item: quality, price check, Divine when the rolls are low, then the
-/// optional Vaal Orb (strategy.md 2.7, 3.1, 3.4).
+/// Finishing currencies on a CHECK item: quality, Divine (with the roll average), Vaal
+/// (strategy.md 2.7, 3.1, 3.4).
 fn finish_steps(c: &Ctx, a: &mut Advice) {
     let item = c.item;
     let tool = match c.slot.map(|s| s.0) {
@@ -938,22 +928,18 @@ fn finish_steps(c: &Ctx, a: &mut Advice) {
         _ => None,
     };
     if let Some(t) = tool.filter(|_| item.quality < 20) {
-        a.steps.push(c.info(t, format!("Raises quality: use it until the item has 20% (now {}%) before selling.", item.quality), "", &[t]));
+        a.steps.push(c.info(t, format!("Raises the item's quality, up to 20% (now {}%).", item.quality), "", &[t]));
     }
-    a.steps.push(c.info("Price check, then sell or keep", "Press Check price or open the trade site, and compare with listed items.", "", &[]));
-    if let Some(avg) = roll_average(item).filter(|&x| x < 0.75) {
+    if let Some(avg) = roll_average(item) {
         a.steps.push(
             c.info("Divine Orb", format!("Rerolls the numbers of every mod; yours average {:.0}% of their ranges.", avg * 100.0), "", &["Divine Orb"])
-                .hit("price check it again")
-                .note("Worth it only if the orb costs under a quarter of the item's price."),
+                .risk("the new numbers can be lower than now"),
         );
     }
     a.steps.push(
-        c.info("Optional: Vaal Orb", "Corrupts the item: nothing can be crafted on it afterwards.", "odds not published", &["Vaal Orb"])
-            .hit("price check the corrupted item")
-            .miss("keep or sell it as it is")
-            .note("Outcomes: an extra socket, up to half the mods rerolled, a corrupted enchantment, wilder values, or nothing.")
-            .note("Only for an item you will keep or sell corrupted."),
+        c.info("Vaal Orb", "Corrupts the item with a random outcome.", "odds not published", &["Vaal Orb"])
+            .risk("corrupts the item: nothing can be crafted on it afterwards")
+            .note("Outcomes: an extra socket, up to half the mods rerolled, a corrupted enchantment, wilder values, or nothing."),
     );
 }
 
@@ -1020,12 +1006,13 @@ fn chaos_step(c: &Ctx, a: &mut Advice, op: usize, os: usize) {
         (false, None) => "Removes one random mod and adds a random one.".into(),
     };
     let names: Vec<&str> = cands[pick].items.iter().map(String::as_str).collect();
-    let mut s = c.step(cands[pick].name.clone(), effect, o.as_ref(), &names).hit("stop and price check").miss(JUNK);
-    if whittling && low.iter().any(|&j| c.mods[j].good.is_some()) {
-        s = s.note("Careful: it may remove a keeper tied at the lowest level instead.");
+    let mut s = c.step(cands[pick].name.clone(), effect, o.as_ref(), &names);
+    let hit = cands[pick].chance.unwrap_or(0.0);
+    if hit < 1.0 {
+        s = s.risk(keeper_risk(hit));
     }
     if unknown_levels {
-        s = s.note("Some mod levels are unknown, so the app can't tell what Whittling removes: check the levels in game.");
+        s = s.note("Some mod levels are unknown, so the app can't tell which mod Whittling removes.");
     }
     s.items = cands.iter().flat_map(|c| c.items.clone()).collect();
     s.options = rows;
@@ -1055,12 +1042,9 @@ fn annul_step(c: &Ctx, a: &mut Advice) {
     let (rows, pick) = c.compare(&cands);
     let p = cands[pick].chance.unwrap_or(0.0);
     let names: Vec<&str> = cands[pick].items.iter().map(String::as_str).collect();
-    let mut s = c
-        .info(cands[pick].name.clone(), effects[pick].clone(), &format!("{:.0}% hits junk", p * 100.0), &names)
-        .hit("press F6 to plan the free slot")
-        .miss("a keeper is gone: price check what is left");
-    if p < 0.5 {
-        s = s.note("It is more likely to remove a keeper than junk.");
+    let mut s = c.info(cands[pick].name.clone(), effects[pick].clone(), &format!("{:.0}% hits junk", p * 100.0), &names);
+    if p < 1.0 {
+        s = s.risk(keeper_risk(p));
     }
     s.p = Some(p);
     s.items = cands.iter().flat_map(|c| c.items.clone()).collect();
@@ -1110,7 +1094,7 @@ fn exalt_step(c: &Ctx, a: &mut Advice, op: usize, os: usize) {
     let p = used.as_ref().and_then(Odds::p);
     let caveat = Odds::caveat_of(tiers.iter().filter_map(|t| t.2.as_ref()));
     if p == Some(0.0) {
-        let mut s = c.info(format!("Skip the {orb}"), "No wanted mod can roll on the open side at this item level.", "0% good", &[]).note("Use the desecration or essence options instead.");
+        let mut s = c.info(orb.clone(), "No wanted mod can roll on the open side at this item level.", "0% good", &[orb.as_str()]);
         s.caveat = caveat;
         a.steps.push(s);
         return;
@@ -1123,20 +1107,16 @@ fn exalt_step(c: &Ctx, a: &mut Advice, op: usize, os: usize) {
         _ => "Adds one random prefix or suffix.",
     };
     let names: Vec<&str> = cands[pick].items.iter().map(String::as_str).collect();
-    let title = if a.verdict == Verdict::Salvage { format!("Optional gamble: {}", cands[pick].name) } else { cands[pick].name.clone() };
-    let mut s = c.step(title, effect, used.as_ref(), &names);
-    if op > 0 && os > 0 && omen.is_none() && rows[pick].per != "-" {
-        s = s.note("Forcing a side with Omen of Sinistral or Dextral Exaltation is not cheaper per good mod here.");
-    }
+    let mut s = c.step(cands[pick].name.clone(), effect, used.as_ref(), &names);
     if op + os >= 2 {
         s = s.note("Omen of Greater Exaltation adds two mods with one orb.");
     }
-    if c.is_weapon() {
-        s = s.note("On weapons use Chaos/Whittling spam or a Preserved Jawbone + Necromancy omen; T1 attack speed is 1 in 180.");
-    } else if p.is_some_and(|p| p < 0.02) {
-        s = s.note("Under 2%: do not slam; buy an item that has the mod or use a guaranteed route.");
+    if c.slot.is_some_and(|sl| sl.0 == "martial_weapon") {
+        s = s.note("On a martial weapon an exalt rolls T1 attack speed about 1 time in 180.");
     }
-    s = if a.verdict == Verdict::Salvage { s.hit("price check it").miss("vendor it") } else { s.hit("stop and price check").miss(JUNK) };
+    if let Some(p) = p {
+        s = s.risk(format!("{:.0}% fills the slot with a mod that is not wanted", (1.0 - p) * 100.0));
+    }
     s.caveat = caveat;
     s.items = cands.iter().flat_map(|c| c.items.clone()).collect();
     s.options = rows;
@@ -1150,7 +1130,7 @@ fn warnings(c: &Ctx, a: &mut Advice) {
         return;
     }
     let slot = c.slot.map(|s| s.0).unwrap_or("");
-    let crafting = matches!(a.verdict, Verdict::Craft | Verdict::Check | Verdict::Base);
+    let crafting = matches!(a.verdict, Verdict::Keep | Verdict::Check | Verdict::Base);
     if !crafting || item.item_level == 0 {
         // no Sanguar advice for salvage/base items or an unknown item level
     } else if item.item_level <= 35 {
@@ -1160,7 +1140,7 @@ fn warnings(c: &Ctx, a: &mut Advice) {
             _ => "Sanguar Thread",
         };
         if c.good_count() > 0 && !item.any_fractured() {
-            a.steps.push(c.info(format!("{mark} on your best mod"), "The Forgemaster's Bench raises the marked mod one tier.", "+1 tier", &[mark]));
+            a.steps.push(c.info(mark, "Marks one mod; the Forgemaster's Bench then raises it one tier.", "+1 tier", &[mark]));
         }
     } else {
         a.warnings.push(
@@ -1168,13 +1148,13 @@ fn warnings(c: &Ctx, a: &mut Advice) {
         );
     }
     if slot == "sceptre" {
-        a.warnings.push("Never Bloodmark a sceptre: no Bloodforged sceptre mods exist, so it soft-locks the item.".into());
+        a.warnings.push("No Bloodforged sceptre mods exist: a Bloodmark soft-locks a sceptre.".into());
     }
     if matches!(slot, "amulet" | "gloves") && item.rarity == Rarity::Magic {
-        a.warnings.push("+skill levels on amulets and gloves are about 1% per roll: buy a magic item that already has them, do not slam.".into());
+        a.warnings.push("+skill levels on amulets and gloves roll about 1% of the time.".into());
     }
     if item.any_fractured() {
-        a.warnings.push("Already fractured: no Fracturing Orb or Forgemark on this item.".into());
+        a.warnings.push("Already fractured: Fracturing Orbs and Forgemarks cannot be used on it.".into());
     }
     if let Some(id) = &c.base_id {
         if let Some(b) = c.e.data.bases.get(id).filter(|b| b.borrowed) {

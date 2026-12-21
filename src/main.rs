@@ -54,7 +54,7 @@ fn rarity_color(r: Rarity) -> Color32 {
 
 fn verdict_colors(v: Verdict) -> (Color32, Color32) {
     match v {
-        Verdict::Craft => (GREEN, Color32::from_rgb(0x0e, 0x2d, 0x22)),
+        Verdict::Keep => (GREEN, Color32::from_rgb(0x0e, 0x2d, 0x22)),
         Verdict::Check => (CYAN, Color32::from_rgb(0x0f, 0x22, 0x38)),
         Verdict::Base => (NORMAL, Color32::from_rgb(0x0f, 0x22, 0x38)),
         Verdict::Salvage => (SALVAGE, Color32::from_rgb(0x0f, 0x1a, 0x26)),
@@ -291,7 +291,7 @@ impl App {
         if let Some(i) = self.selected {
             let c = &mut self.parsed[i];
             c.advice = advise_entry(&self.engine, &c.item, &self.bag.items[i]);
-            // CHECK and CRAFT items (not uniques: poe.ninja prices them) get an automatic live check.
+            // CHECK and KEEP items (not uniques: poe.ninja prices them) get an automatic live check.
             let verdict = c.advice.verdict;
             let auto = craftbench::advice::auto_price(&c.item, &c.advice);
             if !self.bag.auto_price_off && self.bag.items[i].price.is_none() {
@@ -951,19 +951,13 @@ impl App {
         if a.steps.is_empty() {
             return;
         }
+        ui.add_space(10.0);
+        ui.label(RichText::new("WHAT EACH ORB DOES HERE").size(11.0).color(DIM));
+        ui.add_space(4.0);
         for (n, s) in a.steps.iter().enumerate() {
-            if n < 2 {
-                ui.add_space(if n == 0 { 10.0 } else { 4.0 });
-                ui.label(RichText::new(if n == 0 { "NEXT STEP" } else { "AFTER THAT, OR INSTEAD" }).size(11.0).color(DIM));
-                ui.add_space(4.0);
-            }
-            let border = if n == 0 { CYAN } else { LINE };
-            Frame::new().fill(ROW).stroke(Stroke::new(1.0, border)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
+            Frame::new().fill(ROW).stroke(Stroke::new(1.0, LINE)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                let mut indent = 0.0;
                 ui.horizontal_top(|ui| {
-                    let badge = ui.label(RichText::new(format!(" {} ", n + 1)).size(15.0).color(BG).background_color(CYAN).family(bold()));
-                    indent = badge.rect.width() + ui.spacing().item_spacing.x;
                     let w = ui.available_width() - 160.0;
                     ui.allocate_ui_with_layout(Vec2::new(w.max(120.0), 0.0), Layout::top_down(Align::Min), |ui| {
                         ui.add(Label::new(RichText::new(&s.title).size(15.0).family(bold()).color(TEXT)).wrap());
@@ -983,35 +977,18 @@ impl App {
                         }
                     });
                 });
-                ui.horizontal_top(|ui| {
-                    ui.add_space(indent);
-                    ui.vertical(|ui| step_details(ui, n, s));
-                });
+                step_details(ui, n, s);
             });
             ui.add_space(6.0);
-        }
-        if let Some((n, s)) = a.steps.iter().enumerate().find(|(_, s)| s.p.is_some()) {
-            let p = s.p.unwrap_or(0.0) as f32;
-            let estimate = if s.caveat.is_empty() { "" } else { " (estimate)" };
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(Vec2::new(200.0, 8.0), Sense::hover());
-                ui.painter().rect_filled(r, 0.0, LINE);
-                let mut f = r;
-                f.set_width(r.width() * p.clamp(0.0, 1.0));
-                ui.painter().rect_filled(f, 0.0, GREEN);
-                let what = if s.odds.contains("keeper") || s.odds.contains("junk") { "as planned" } else { "chance of a good mod" };
-                ui.label(RichText::new(format!("Step {}: {:.1}% {what}{estimate}", n + 1, p * 100.0)).size(12.0).color(TEXT));
-            });
         }
         if a.steps.iter().any(|s| !s.items.is_empty()) {
-            ui.add_space(6.0);
-            ui.label(RichText::new("After each orb, press F6 again: the plan updates.").size(11.0).color(DIM));
+            ui.add_space(4.0);
+            ui.label(RichText::new("After using an orb, press F6 again to update the item.").size(11.0).color(DIM));
         }
     }
 }
 
-/// A plan step under its title: the labelled lines, the comparison table and the notes.
+/// A currency card under its title: the labelled lines, the comparison table and the notes.
 fn step_details(ui: &mut egui::Ui, n: usize, s: &craftbench::advice::Step) {
     if !s.wanted.is_empty() {
         let mut w: Vec<String> = s.wanted.iter().take(4).map(|(l, p)| format!("{l} {:.1}%", p * 100.0)).collect();
@@ -1020,11 +997,8 @@ fn step_details(ui: &mut egui::Ui, n: usize, s: &craftbench::advice::Step) {
         }
         tag_line(ui, "WANTED", DIM, &w.join(" · "));
     }
-    if !s.hit.is_empty() {
-        tag_line(ui, "HIT", GREEN, &s.hit);
-    }
-    if !s.miss.is_empty() {
-        tag_line(ui, "MISS", RED, &s.miss);
+    if !s.risk.is_empty() {
+        tag_line(ui, "RISK", RED, &s.risk);
     }
     if !s.options.is_empty() {
         ui.add_space(2.0);
