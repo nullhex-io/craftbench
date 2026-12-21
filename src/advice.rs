@@ -729,13 +729,17 @@ fn plan_normal(c: &Ctx, a: &mut Advice) {
             .risk("a Magic item cannot be made Normal again (no Orb of Scouring)"),
     );
     magic_finish(c, a, true);
-    // Normal to Rare in one orb (strategy.md 2.1).
+    alchemy_step(c, a, "Makes it Rare with 4 random mods, skipping the Magic stage.", "a Rare item cannot be made Normal or Magic again");
+}
+
+/// Normal or Magic to Rare in one orb (strategy.md 2.1).
+fn alchemy_step(c: &Ctx, a: &mut Advice, effect: &str, risk: &str) {
     let o = c.odds(true, true, 0, None);
-    let mut s = c.step("Orb of Alchemy", "Makes it Rare with 4 random mods, skipping the Magic stage.", o.as_ref(), &["Orb of Alchemy"]);
+    let mut s = c.step("Orb of Alchemy", effect, o.as_ref(), &["Orb of Alchemy"]);
     if let Some(p) = s.p.take() {
         s.odds = format!("{:.1}% good per mod", p * 100.0);
     }
-    a.steps.push(s.risk("a Rare item cannot be made Normal or Magic again"));
+    a.steps.push(s.risk(risk));
 }
 
 fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
@@ -763,6 +767,10 @@ fn plan_magic(c: &Ctx, a: &mut Advice, k: usize) {
     };
     a.note = format!("{k} good");
     magic_finish(c, a, item.mods.len() < 2);
+    if k < item.mods.len() {
+        annul_step(c, a);
+    }
+    alchemy_step(c, a, "Makes it Rare with 4 random mods in place of its current ones.", "replaces the current mods; a Rare cannot be made Magic again");
 }
 
 /// Augment (if a slot is open) then an essence or a Regal.

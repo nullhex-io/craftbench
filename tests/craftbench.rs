@@ -608,6 +608,18 @@ fn rare_with_junk_gets_chaos_annulment_and_finishing_cards() {
 }
 
 #[test]
+fn magic_item_gets_annulment_and_alchemy_cards_and_defences_count_as_good() {
+    let e = Engine::load();
+    let a = advise(&e, &parse(&fx("MagicItem").replace("Item Level: 32", "Item Level: 82")).unwrap());
+    assert_eq!(a.verdict, Verdict::Base);
+    let titles: Vec<&str> = a.steps.iter().map(|s| s.title.as_str()).collect();
+    assert!(titles.contains(&"Orb of Annulment") && titles.contains(&"Orb of Alchemy"), "{titles:?}");
+    // A T2 flat armour mod on a body armour is a wanted mod (it was junk before 1.6.2).
+    let a = advise(&e, &parse(&fx("ArmourHighValueRareItem")).unwrap());
+    assert_eq!(a.note, "4 good");
+}
+
+#[test]
 fn perfect_exalt_is_used_when_cheapest_per_good_mod() {
     let mut e = Engine::load();
     let it = parse(&crafting_ring()).unwrap();
