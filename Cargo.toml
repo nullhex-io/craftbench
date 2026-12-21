@@ -2,7 +2,7 @@
 name = "craftbench"
 version = "1.5.3"
 edition = "2021"
-description = "Path of Exile 2 crafting companion: capture an item, see tiers, verdict and a crafting plan"
+description = "Path of Exile 2 loot companion: capture an item, see tiers, a verdict and what each orb does to it"
 publish = false
 
 [dependencies]

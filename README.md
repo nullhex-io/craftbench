@@ -5,13 +5,13 @@
   </picture>
 </p>
 
-<p align="center"><b>Hover an item in Path of Exile 2, press F6, and see what to do with it.</b></p>
+<p align="center"><b>Hover an item in Path of Exile 2, press F6, and see whether it's worth keeping.</b></p>
 
-Craftbench is a small Windows companion app for **Path of Exile 2**, for anyone who crafts. It reads the item under your cursor and shows:
+Craftbench is a small Windows companion app for **Path of Exile 2** that sorts your loot: salvage it, keep it or price check it. It reads the item under your cursor and shows:
 
 - **Every mod with its tier**, prefix or suffix, and its fractured, desecrated or crafted marks, plus the open prefix and suffix slots.
-- **A verdict:** `CRAFT`, `CHECK`, `SELL`, `BASE`, `SALVAGE` or `CHANCE`, with a one-line reason.
-- **A crafting plan** for items worth working on: which currency, essence or omen to use next, the odds of the mod you want, and what it costs at live exchange prices.
+- **A verdict:** `KEEP`, `CHECK`, `SELL`, `BASE`, `SALVAGE` or `CHANCE`, with a one-line reason.
+- **What each orb does to it:** for the currencies, essences and omens that can be used on the item, the chance of a mod you want, what a bad result costs, and the price at live exchange rates. It states odds and costs; it does not tell you how to craft.
 - **A price check:** a live search on the official trade site for similar items, showing the cheapest asks and an estimate.
 - **Unique items:** whether a unique is worth selling or only worth vendoring, from a twice-daily poe.ninja snapshot, with a fallback to NeverSink's filter tiers.
 - **Orb of Chance targets:** which white bases are worth chancing (Heavy Belt into Headhunter, Utility Belt into Mageblood and so on), and whether an Omen of Chance is worth it for that base.
@@ -38,13 +38,13 @@ GGG's rule for macros and third-party tools, in their [developer documentation](
 
 - **One F6 press sends exactly one Ctrl+Alt+C** (the game's own "copy item" shortcut), then reads the clipboard once. Nothing repeats, loops or runs on a timer.
 - **No game memory, files or network traffic** are read or changed.
-- **No automated crafting or trading.** Craftbench only gives advice. You use every orb and make every trade yourself.
+- **No automated crafting or trading.** Craftbench only shows information. You use every orb and make every trade yourself.
 
 ## What it connects to
 
 | Service | What for | When |
 |---|---|---|
-| `pathofexile.com/api/trade2` | Price checks, currency prices for plans | On capture (only `CHECK` and `CRAFT` items) or when you press Check price |
+| `pathofexile.com/api/trade2` | Price checks, currency prices | On capture (only `CHECK` and `KEEP` items) or when you press Check price |
 | `poe.ninja` | Unique item value snapshot | At start if older than 12 hours, then every 12 hours |
 | `api.github.com` | Checking for a new release | At start |
 
