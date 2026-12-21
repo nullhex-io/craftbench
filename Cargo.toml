@@ -1,6 +1,6 @@
 [package]
 name = "craftbench"
-version = "1.6.1"
+version = "1.6.2"
 edition = "2021"
 description = "Path of Exile 2 loot companion: capture an item, see tiers, a verdict and what each orb does to it"
 publish = false
