@@ -14,7 +14,7 @@ Craftbench is a small Windows companion app for **Path of Exile 2** that sorts y
 - **What each orb does to it:** for the currencies, essences and omens that can be used on the item, the chance of a mod you want, what a bad result costs, and the price at live exchange rates. It states odds and costs; it does not tell you how to craft.
 - **A price check:** a live search on the official trade site for similar items, showing the cheapest asks and an estimate.
 - **Unique items:** whether a unique is worth selling or only worth vendoring, from a twice-daily poe.ninja snapshot, with a fallback to NeverSink's filter tiers.
-- **Orb of Chance targets:** which white bases are worth chancing (Heavy Belt into Headhunter, Utility Belt into Mageblood and so on), and whether an Omen of Chance is worth it for that base.
+- **Orb of Chance targets:** which white bases are worth chancing (Heavy Belt into Headhunter, Utility Belt into Mageblood and so on), and what an Omen of Chance costs next to a replacement base.
 
 After you use an orb, press F6 again. The item updates in place in your list, with the change since last time.
 
