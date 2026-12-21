@@ -166,7 +166,9 @@ impl Data {
     }
 
     /// Weighted odds of one random added mod (Exalt/Chaos/Regal/Augment/Transmute).
-    pub fn add_mod_odds(&self, q: &OddsQuery, is_good: &dyn Fn(usize, u32) -> bool) -> Odds {
+    /// `wanted` gives the target label of a wanted mod at a tier rank; the weight is also
+    /// summed per label.
+    pub fn add_mod_odds(&self, q: &OddsQuery, wanted: &dyn Fn(usize, u32) -> Option<String>) -> Odds {
         let from = self.bases.get(q.base).filter(|b| b.borrowed).map(|b| b.borrowed_from.clone());
         let mut o = Odds { estimated_from: from, ..Default::default() };
         for (i, d) in self.mods.iter().enumerate() {
@@ -188,8 +190,9 @@ impl Data {
                 let w = row.1 as f64;
                 o.known_rows += 1;
                 o.pool += w;
-                if is_good(i, (ladder.len() - ti) as u32) {
+                if let Some(label) = wanted(i, (ladder.len() - ti) as u32) {
                     o.good += w;
+                    *o.by_label.entry(label).or_default() += w;
                 }
             }
         }
@@ -211,6 +214,8 @@ pub struct OddsQuery<'a> {
 pub struct Odds {
     pub pool: f64,
     pub good: f64,
+    /// Wanted weight per target label ("life").
+    pub by_label: BTreeMap<String, f64>,
     pub unknown_rows: usize,
     pub known_rows: usize,
     /// The classes a borrowed ladder came from.
@@ -226,26 +231,44 @@ impl Odds {
     fn too_unknown(&self) -> bool {
         self.unknown_rows * 4 > self.unknown_rows + self.known_rows
     }
-    /// Label for the UI: "37.5% good", "37.5% good (estimated from Bucklers)", "odds unknown".
+    /// Label for the UI: "37.5% good", "odds unknown". The caveat is shown apart.
     pub fn label(&self) -> String {
         match self.p() {
             None if self.too_unknown() => "odds unknown: too many unweighted mods".into(),
             None => "odds unknown".into(),
-            Some(p) => format!("{:.1}% good{}", p * 100.0, self.caveat()),
+            Some(p) => format!("{:.1}% good", p * 100.0),
         }
     }
 
-    /// What every percentage from these odds must carry: " (estimated from Bucklers)",
-    /// " (some weights unknown)", both or nothing.
+    /// Each wanted target label with its chance, most likely first; empty without odds.
+    pub fn wanted(&self) -> Vec<(String, f64)> {
+        if self.p().is_none() {
+            return vec![];
+        }
+        let mut v: Vec<(String, f64)> = self.by_label.iter().map(|(l, w)| (l.clone(), w / self.pool)).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        v
+    }
+
+    /// The one sentence every step with these odds must show: where the weights came
+    /// from and whether some are unknown; empty when the odds are plain.
     pub fn caveat(&self) -> String {
-        let mut s = String::new();
-        if let Some(from) = &self.estimated_from {
-            s.push_str(&format!(" (estimated from {from})"));
+        Odds::caveat_of([self])
+    }
+
+    /// The caveat for several odds shown together (a comparison table).
+    pub fn caveat_of<'a>(all: impl IntoIterator<Item = &'a Odds>) -> String {
+        let (mut from, mut unknown) = (None, false);
+        for o in all {
+            from = from.or(o.estimated_from.as_deref());
+            unknown |= o.unknown_rows > 0;
         }
-        if self.unknown_rows > 0 {
-            s.push_str(" (some weights unknown)");
+        match (from, unknown) {
+            (Some(f), true) => format!("Odds are estimated from {f}; some mod weights are unknown."),
+            (Some(f), false) => format!("Odds are estimated from {f}."),
+            (None, true) => "Odds are estimates: some mod weights are unknown.".into(),
+            (None, false) => String::new(),
         }
-        s
     }
 }
 
@@ -480,10 +503,30 @@ impl Prices {
         self.live.get(name).map(|l| l.div).or_else(|| self.find(name).and_then(|p| p.price))
     }
 
-    /// "~0.06 div", "~0.06 div (price not checked)" or "price unknown".
-    pub fn cost(&self, names: &[&str]) -> String {
+    /// Total price of these items, if every one is known.
+    pub fn sum(&self, names: &[&str]) -> Option<f64> {
+        names.iter().map(|n| self.price(n)).sum()
+    }
+
+    /// One price for the plan: "2.0 div" from 1 div; below that "23 ex" or "2.5 ex"
+    /// when the Exalted Orb price is known, else "0.06 div".
+    pub fn fmt(&self, v: f64) -> String {
+        let ex = self.price("Exalted Orb").filter(|&e| e > 0.0).map(|e| v / e);
+        match ex {
+            _ if v >= 1.0 => format!("{v:.1} {}", self.unit),
+            Some(x) if x >= 9.95 => format!("{x:.0} ex"),
+            // A trailing ".0" is dropped; amounts that would round to 0 ex stay in div.
+            Some(x) if x >= 0.05 => format!("{} ex", format!("{x:.1}").trim_end_matches(".0")),
+            _ if v >= 0.01 => format!("{v:.2} {}", self.unit),
+            _ => format!("{v:.3} {}", self.unit),
+        }
+    }
+
+    /// ("~23 ex", "live, 3m ago"): the price and where it comes from (empty when it is
+    /// the plain table price); ("price unknown", "") when any price is missing.
+    pub fn cost(&self, names: &[&str]) -> (String, String) {
         if names.is_empty() {
-            return "-".into();
+            return ("-".into(), String::new());
         }
         let mut sum = 0.0;
         let mut unchecked = false;
@@ -501,22 +544,16 @@ impl Prices {
                     any_static = true;
                     unchecked |= checked.is_none();
                 }
-                _ => return "price unknown".into(),
+                _ => return ("price unknown".into(), String::new()),
             }
         }
-        let v = if sum >= 1.0 {
-            format!("{sum:.1}")
-        } else if sum >= 0.01 {
-            format!("{sum:.2}")
-        } else {
-            format!("{sum:.3}")
+        let source = match (unchecked, live_at) {
+            (true, Some(at)) => format!("partly live, {}; price not checked", crate::price::age(at)),
+            (true, None) => "price not checked".into(),
+            (false, Some(at)) if any_static => format!("partly live, {}", crate::price::age(at)),
+            (false, Some(at)) => format!("live, {}", crate::price::age(at)),
+            _ => String::new(),
         };
-        match (unchecked, live_at) {
-            (true, Some(at)) => format!("~{v} {} (partly live, {}; price not checked)", self.unit, crate::price::age(at)),
-            (true, None) => format!("~{v} {} (price not checked)", self.unit),
-            (false, Some(at)) if any_static => format!("~{v} {} (partly live, {})", self.unit, crate::price::age(at)),
-            (false, Some(at)) => format!("~{v} {} (live, {})", self.unit, crate::price::age(at)),
-            _ => format!("~{v} {}", self.unit),
-        }
+        (format!("~{}", self.fmt(sum)), source)
     }
 }

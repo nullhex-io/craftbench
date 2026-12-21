@@ -951,31 +951,48 @@ impl App {
         if a.steps.is_empty() {
             return;
         }
-        ui.add_space(10.0);
-        ui.label(RichText::new("CRAFTING PLAN").size(11.0).color(DIM));
-        ui.add_space(4.0);
         for (n, s) in a.steps.iter().enumerate() {
-            Frame::new().fill(ROW).stroke(Stroke::new(1.0, LINE)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
+            if n < 2 {
+                ui.add_space(if n == 0 { 10.0 } else { 4.0 });
+                ui.label(RichText::new(if n == 0 { "NEXT STEP" } else { "AFTER THAT, OR INSTEAD" }).size(11.0).color(DIM));
+                ui.add_space(4.0);
+            }
+            let border = if n == 0 { CYAN } else { LINE };
+            Frame::new().fill(ROW).stroke(Stroke::new(1.0, border)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                let mut indent = 0.0;
                 ui.horizontal_top(|ui| {
-                    ui.label(RichText::new(format!(" {} ", n + 1)).size(15.0).color(BG).background_color(CYAN).family(bold()));
+                    let badge = ui.label(RichText::new(format!(" {} ", n + 1)).size(15.0).color(BG).background_color(CYAN).family(bold()));
+                    indent = badge.rect.width() + ui.spacing().item_spacing.x;
                     let w = ui.available_width() - 160.0;
                     ui.allocate_ui_with_layout(Vec2::new(w.max(120.0), 0.0), Layout::top_down(Align::Min), |ui| {
                         ui.add(Label::new(RichText::new(&s.title).size(15.0).family(bold()).color(TEXT)).wrap());
-                        ui.add(Label::new(RichText::new(&s.detail).size(13.0).color(DIM)).wrap());
+                        if !s.effect.is_empty() {
+                            ui.add(Label::new(RichText::new(&s.effect).size(13.0).color(TEXT)).wrap());
+                        }
                     });
                     ui.allocate_ui_with_layout(Vec2::new(150.0, 0.0), Layout::top_down(Align::Max), |ui| {
-                        ui.add(Label::new(RichText::new(&s.odds).size(12.0).color(TEXT)).wrap());
-                        ui.add(Label::new(RichText::new(&s.cost).size(12.0).color(YELLOW).family(bold())).wrap());
+                        if !s.odds.is_empty() {
+                            ui.add(Label::new(RichText::new(&s.odds).size(12.0).color(TEXT)).wrap());
+                        }
+                        if !s.cost.is_empty() {
+                            ui.add(Label::new(RichText::new(&s.cost).size(12.0).color(YELLOW).family(bold())).wrap());
+                        }
+                        if !s.source.is_empty() {
+                            ui.add(Label::new(RichText::new(&s.source).size(10.0).color(DIM)).wrap());
+                        }
                     });
+                });
+                ui.horizontal_top(|ui| {
+                    ui.add_space(indent);
+                    ui.vertical(|ui| step_details(ui, n, s));
                 });
             });
             ui.add_space(6.0);
         }
         if let Some((n, s)) = a.steps.iter().enumerate().find(|(_, s)| s.p.is_some()) {
             let p = s.p.unwrap_or(0.0) as f32;
-            // The label's caveats: "(estimated from Bucklers)", "(some weights unknown)".
-            let caveat = s.odds.find(" (").map(|i| &s.odds[i + 1..]).unwrap_or("");
+            let estimate = if s.caveat.is_empty() { "" } else { " (estimate)" };
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(200.0, 8.0), Sense::hover());
@@ -983,10 +1000,68 @@ impl App {
                 let mut f = r;
                 f.set_width(r.width() * p.clamp(0.0, 1.0));
                 ui.painter().rect_filled(f, 0.0, GREEN);
-                ui.label(RichText::new(format!("Step {}: {:.1}% {} {caveat}", n + 1, p * 100.0, if s.odds.contains("keeper") || s.odds.contains("junk") { "as planned" } else { "chance of a good mod" })).size(12.0).color(TEXT));
+                let what = if s.odds.contains("keeper") || s.odds.contains("junk") { "as planned" } else { "chance of a good mod" };
+                ui.label(RichText::new(format!("Step {}: {:.1}% {what}{estimate}", n + 1, p * 100.0)).size(12.0).color(TEXT));
             });
         }
+        if a.steps.iter().any(|s| !s.items.is_empty()) {
+            ui.add_space(6.0);
+            ui.label(RichText::new("After each orb, press F6 again: the plan updates.").size(11.0).color(DIM));
+        }
     }
+}
+
+/// A plan step under its title: the labelled lines, the comparison table and the notes.
+fn step_details(ui: &mut egui::Ui, n: usize, s: &craftbench::advice::Step) {
+    if !s.wanted.is_empty() {
+        let mut w: Vec<String> = s.wanted.iter().take(4).map(|(l, p)| format!("{l} {:.1}%", p * 100.0)).collect();
+        if s.wanted.len() > 4 {
+            w.push(format!("+{} more", s.wanted.len() - 4));
+        }
+        tag_line(ui, "WANTED", DIM, &w.join(" · "));
+    }
+    if !s.hit.is_empty() {
+        tag_line(ui, "HIT", GREEN, &s.hit);
+    }
+    if !s.miss.is_empty() {
+        tag_line(ui, "MISS", RED, &s.miss);
+    }
+    if !s.options.is_empty() {
+        ui.add_space(2.0);
+        egui::Grid::new(("compare", n)).spacing([12.0, 2.0]).min_col_width(0.0).min_row_height(0.0).show(ui, |ui| {
+            let head = |t: &str| RichText::new(t).size(10.0).color(DIM);
+            ui.label(head("COMPARE"));
+            ui.label(head("chance"));
+            ui.label(head("each"));
+            ui.label(head(&s.per));
+            ui.end_row();
+            for o in &s.options {
+                let col = if o.picked { TEXT } else { DIM };
+                let cell = |t: &str| RichText::new(t).size(11.0).color(col);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    // Monospace: the space is as wide as the marker, so names line up.
+                    ui.label(RichText::new(if o.picked { "> " } else { "  " }).size(11.0).color(CYAN).family(bold()));
+                    ui.label(cell(&o.name));
+                });
+                ui.label(cell(&o.chance.map_or("?".into(), |p| format!("{:.1}%", p * 100.0))));
+                ui.label(cell(&o.each));
+                ui.label(cell(&o.per));
+                ui.end_row();
+            }
+        });
+    }
+    for t in s.notes.iter().chain(std::iter::once(&s.caveat).filter(|c| !c.is_empty())) {
+        ui.add(Label::new(RichText::new(t).size(12.0).color(DIM)).wrap());
+    }
+}
+
+/// A small coloured label (like PREFIX/SUFFIX in the item panel) and its text.
+fn tag_line(ui: &mut egui::Ui, tag: &str, col: Color32, text: &str) {
+    ui.horizontal_top(|ui| {
+        ui.add_sized([56.0, 16.0], Label::new(RichText::new(tag).size(10.0).color(col)));
+        ui.add(Label::new(RichText::new(text).size(12.0).color(TEXT)).wrap());
+    });
 }
 
 /// Last price check: matches, up to 8 cheapest listings, median of the cheapest 5.

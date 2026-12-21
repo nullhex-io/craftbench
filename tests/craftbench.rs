@@ -95,10 +95,13 @@ fn whittling_target_unknown_or_tied() {
     let e = Engine::load();
     let t = fx("TwoImplicitItem").replace("+94(73-97) to Stun Threshold", "+94(73-97) to Nonsense Rating");
     let a = advise(&e, &parse(&t).unwrap());
-    let w = a.steps.iter().find(|s| s.title.contains("Whittling")).expect("whittling step");
-    assert!(w.detail.contains("can't tell") && !w.detail.contains("now \""), "{}", w.detail);
+    // Unknown levels: no Whittling row, and a note to check the levels in game.
+    let w = a.steps.iter().find(|s| s.title.contains("Chaos Orb")).expect("chaos step");
+    assert!(w.notes.iter().any(|n| n.contains("can't tell") && n.contains("check the levels in game")), "{:?}", w.notes);
+    assert!(!w.options.iter().any(|o| o.name.contains("Whittling")) && !w.title.contains("Whittling"), "{w:?}");
 }
 
+/// Every fixture's plan: junk pointers name existing steps, and the step text stays short.
 #[test]
 fn junk_pointers_name_existing_steps() {
     let e = Engine::load();
@@ -113,10 +116,13 @@ fn junk_pointers_name_existing_steps() {
     for t in texts {
         let a = advise(&e, &parse(&t).unwrap());
         for s in &a.steps {
-            assert!(!s.detail.contains("{junk}"));
-            if let Some(rest) = s.detail.split("Junk: go to step ").nth(1) {
-                let n: usize = rest.trim_end_matches('.').parse().unwrap();
-                assert!(n <= a.steps.len(), "{} -> step {n} of {}", s.title, a.steps.len());
+            let texts = [&s.effect, &s.hit, &s.miss].into_iter().chain(&s.notes);
+            assert!(texts.clone().all(|t| !t.contains("{junk}")), "{s:?}");
+            assert!(s.effect.chars().count() <= 100 && s.hit.chars().count() <= 70 && s.miss.chars().count() <= 70, "{s:?}");
+            assert!(s.notes.len() <= 3 && s.notes.iter().all(|n| n.chars().count() <= 120), "{:?}", s.notes);
+            if let Some(rest) = s.miss.strip_prefix("go to step ") {
+                let n: usize = rest.parse().unwrap();
+                assert!(n > 1 && n <= a.steps.len(), "{} -> step {n} of {}", s.title, a.steps.len());
                 seen += 1;
             }
         }
@@ -143,9 +149,11 @@ fn ring_plan_offers_exalt_with_sinistral_odds() {
     assert_eq!((it.open_prefixes(), it.open_suffixes()), (2, 0));
     let a = advise(&e, &it);
     let step = a.steps.iter().find(|s| s.title.contains("Exalted Orb")).expect("exalt step");
-    assert!(step.detail.contains("Omen of Sinistral Exaltation"), "{}", step.detail);
-    // Plain vs Greater is chosen by cost per good hit, and both are shown.
-    assert!(step.detail.contains("Compared: Exalted Orb") && step.detail.contains("Greater Exalted Orb"), "{}", step.detail);
+    assert!(step.effect.contains("prefix"), "{}", step.effect);
+    // Plain, Greater and Perfect are compared by price per good mod, and all are shown.
+    let rows: Vec<&str> = step.options.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(rows, ["Exalted Orb", "Greater Exalted Orb", "Perfect Exalted Orb"]);
+    assert_eq!(step.options.iter().filter(|o| o.picked).count(), 1);
     let p = step.p.expect("computed odds");
     assert!(p > 0.0 && p < 1.0, "{p}");
 }
@@ -221,7 +229,9 @@ fn magic_and_regal_rules() {
     let a = advise(&e, &parse(t).unwrap());
     let regal = a.steps.iter().find(|s| s.title.contains("Regal")).expect("regal step");
     assert_eq!(regal.title, "Regal Orb");
-    assert!(regal.detail.contains("Option: Greater Regal Orb"), "{}", regal.detail);
+    assert!(regal.options.iter().any(|o| o.name == "Greater Regal Orb" && !o.picked), "{:?}", regal.options);
+    // The Normal base also gets the Orb of Alchemy gamble after the Transmute route.
+    assert!(a.steps.iter().position(|s| s.title == "Orb of Alchemy") > a.steps.iter().position(|s| s.title == "Regal Orb"));
 }
 
 #[test]
@@ -395,20 +405,20 @@ fn chance_base_and_omen_rule() {
         let r = craftbench::price::PriceResult { total: 5, listings: vec![listing; 5], relaxed: false, note: None, checked: 0, kind: craftbench::price::SearchKind::Base };
         let mut a = advise(&e, &it);
         craftbench::advice::apply_live(&mut a, &it, &r, &e.prices);
-        a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().detail.clone()
+        a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().notes[0].clone()
     };
-    assert!(omen(0.1).starts_with("Omen of Chance: NO, a replacement Heavy Belt costs ~0.10 div"), "{}", omen(0.1));
-    assert!(omen(2.0).starts_with("Omen of Chance: YES, a replacement Heavy Belt costs ~2.00 div"), "{}", omen(2.0));
+    assert!(omen(0.1).starts_with("Skip it: a new Heavy Belt costs ~26 ex"), "{}", omen(0.1));
+    assert!(omen(2.0).starts_with("Use it: a new Heavy Belt costs ~2.0 div"), "{}", omen(2.0));
     // An empty base search says so; an item-kind result never feeds the omen rule.
     let mut a = advise(&e, &it);
     let empty = craftbench::price::PriceResult { total: 0, listings: vec![], relaxed: false, note: None, checked: 0, kind: craftbench::price::SearchKind::Base };
     craftbench::advice::apply_live(&mut a, &it, &empty, &e.prices);
-    let line = |a: &craftbench::advice::Advice| a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().detail.clone();
-    assert!(line(&a).contains("no white Heavy Belt listed in divine/exalted/chaos"), "{}", line(&a));
+    let line = |a: &craftbench::advice::Advice| a.steps.iter().find(|s| s.title == "Omen of Chance").unwrap().notes[0].clone();
+    assert!(line(&a).contains("No white Heavy Belt listed in divine/exalted/chaos"), "{}", line(&a));
     let mut a = advise(&e, &it);
     let item_kind = craftbench::price::PriceResult { kind: craftbench::price::SearchKind::Item, ..empty };
     craftbench::advice::apply_live(&mut a, &it, &item_kind, &e.prices);
-    assert!(line(&a).contains("Press Check price"), "{}", line(&a));
+    assert!(line(&a).contains("press Check price"), "{}", line(&a));
 }
 
 #[test]
@@ -511,11 +521,11 @@ fn borrowed_odds_name_their_source_and_unweighted_classes_say_unknown() {
     let mut zero = false;
     for ilvl in [82, 10] {
         let a = item("One Hand Axes", "Dull Hatchet", ilvl, full);
-        let pct: Vec<_> = a.steps.iter().flat_map(|s| [&s.odds, &s.detail]).filter(|x| x.contains("% good") || x.contains("Under 2%")).collect();
+        let pct: Vec<_> = a.steps.iter().filter(|s| s.odds.contains("% good") || s.notes.iter().any(|n| n.contains("Under 2%"))).collect();
         assert!(!pct.is_empty(), "ilvl {ilvl}");
-        for x in pct {
-            assert!(x.contains("(estimated from One Hand Maces, Spears and Bows)"), "{x}");
-            zero |= x.starts_with("0% good");
+        for s in pct {
+            assert!(s.caveat.contains("estimated from One Hand Maces, Spears and Bows"), "{s:?}");
+            zero |= s.odds.starts_with("0% good");
         }
     }
     assert!(zero);
@@ -552,4 +562,42 @@ fn update_signature_checks() {
     assert!(verify(key.trim(), &exe, &forged, "v9.9.8").unwrap_err().contains("does not match"));
     // The embedded release key decodes, and it is not the test key.
     assert!(verify(craftbench::update::PUBLIC_KEY, &exe, &sig, "v9.9.9").unwrap_err().contains("does not match"));
+}
+
+#[test]
+fn rare_with_junk_gets_chaos_annulment_and_finishing_steps() {
+    let e = Engine::load();
+    let a = advise(&e, &parse(&fx("ArmourHighValueRareItem")).unwrap());
+    assert_eq!(a.verdict, Verdict::Check);
+    let titles: Vec<&str> = a.steps.iter().map(|s| s.title.as_str()).collect();
+    let pos = |name: &str| titles.iter().position(|t| t.contains(name)).unwrap_or_else(|| panic!("{name} in {titles:?}"));
+    // Junk removal (Chaos, then Annulment), then quality, price check, Divine (rolls low) and Vaal last.
+    assert!(pos("Chaos Orb") < pos("Orb of Annulment"));
+    assert!(pos("Orb of Annulment") < pos("Price check") && pos("Price check") < pos("Divine Orb"));
+    assert_eq!(titles.last(), Some(&"Optional: Vaal Orb"));
+    for name in ["Chaos Orb", "Orb of Annulment"] {
+        let s = &a.steps[pos(name)];
+        assert!(!s.options.is_empty() && s.options.iter().all(|o| o.chance.is_some_and(|p| p > 0.0 && p <= 1.0)), "{:?}", s.options);
+        assert_eq!(s.options.iter().filter(|o| o.picked).count(), 1);
+        assert_eq!(s.title, s.options.iter().find(|o| o.picked).unwrap().name);
+    }
+    // Armour under 20% quality gets Armourer's Scrap first.
+    let it = parse(&fx("ArmourHighValueRareItem")).unwrap();
+    assert_eq!(titles.contains(&"Armourer's Scrap"), it.quality < 20);
+}
+
+#[test]
+fn perfect_exalt_is_used_when_cheapest_per_good_mod() {
+    let mut e = Engine::load();
+    let it = parse(&crafting_ring()).unwrap();
+    let exalt = |e: &Engine| advise(e, &it).steps.into_iter().find(|s| s.title.contains("Exalted Orb")).unwrap();
+    assert_eq!(exalt(&e).title, "Exalted Orb");
+    e.prices.live.insert("Perfect Exalted Orb".into(), craftbench::data::Live { div: 0.0001, at: craftbench::price::now() });
+    let s = exalt(&e);
+    assert_eq!(s.title, "Perfect Exalted Orb");
+    assert!(s.options.iter().any(|o| o.picked && o.name == "Perfect Exalted Orb"));
+    assert!(s.notes.iter().any(|n| n.contains("Omen of Greater Exaltation")), "{:?}", s.notes);
+    // One price format: div from 1 div, else exalted with one decimal under 10 ex.
+    let ex = e.prices.price("Exalted Orb").unwrap();
+    assert_eq!((e.prices.fmt(2.0), e.prices.fmt(23.0 * ex), e.prices.fmt(2.5 * ex), e.prices.fmt(ex)), ("2.0 div".into(), "23 ex".into(), "2.5 ex".into(), "1 ex".into()));
 }
